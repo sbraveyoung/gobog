@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/astaxie/beego/logs"
 	"github.com/sbraveyoung/gobog/src/article"
 )
 
@@ -47,7 +46,6 @@ func run(source, author string, apply bool, backup, report string) error {
 	if err != nil {
 		return err
 	}
-	logs.SetLevel(logs.LevelError)
 	scanned := 0
 	changes := []change{}
 	err = filepath.WalkDir(root, func(p string, e fs.DirEntry, walkErr error) error {

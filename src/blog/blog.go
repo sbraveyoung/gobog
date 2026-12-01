@@ -2,6 +2,7 @@ package blog
 
 import (
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	pathpkg "path"
@@ -11,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/astaxie/beego/logs"
 	"github.com/fsnotify/fsnotify"
 	articlepkg "github.com/sbraveyoung/gobog/src/article"
 	"github.com/sbraveyoung/gobog/src/config"
@@ -126,7 +126,7 @@ func init() {
 	}
 
 	if err := Blog.Reload(); err != nil {
-		logs.Error("initial blog scan:", err)
+		slog.Error("initial blog scan", "err", err)
 		os.Exit(1)
 	}
 
@@ -461,7 +461,7 @@ func buildArticle(path, walkRoot, urlPrefix, fileName string) (*articlepkg.Artic
 		if err := articlepkg.RewriteFrontMatter(a); err != nil {
 			// Persisting is best-effort: a read-only filesystem shouldn't
 			// take the whole site down. Log and serve the in-memory copy.
-			logs.Warn("persist front-matter:", err)
+			slog.Warn("persist front-matter", "err", err)
 		}
 	}
 	return a, nil
@@ -564,7 +564,7 @@ func loadPages(dir string) (articlepkg.Articles, error) {
 		}
 		if updated {
 			if err := articlepkg.RewriteFrontMatter(a); err != nil {
-				logs.Warn("persist page front-matter:", err)
+				slog.Warn("persist page front-matter", "err", err)
 			}
 		}
 		list = append(list, a)
@@ -750,7 +750,7 @@ func (b *BlogST) LatestUpdate() time.Time {
 func (b *BlogST) startWatcher() {
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
-		logs.Warn("fsnotify:", err)
+		slog.Warn("fsnotify", "err", err)
 		return
 	}
 
@@ -794,15 +794,15 @@ func (b *BlogST) startWatcher() {
 				}
 				pending = false
 				if err := b.Reload(); err != nil {
-					logs.Warn("reload:", err)
+					slog.Warn("reload", "err", err)
 				} else {
-					logs.Info("blog reloaded")
+					slog.Info("blog reloaded")
 				}
 			case err, ok := <-w.Errors:
 				if !ok {
 					return
 				}
-				logs.Warn("fsnotify error:", err)
+				slog.Warn("fsnotify error", "err", err)
 			}
 		}
 	}()

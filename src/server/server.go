@@ -1,38 +1,49 @@
 package server
 
 import (
+	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
 	"path"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	articlepkg "github.com/sbraveyoung/gobog/src/article"
 	"github.com/sbraveyoung/gobog/src/blog"
 	"github.com/sbraveyoung/gobog/src/config"
-	"github.com/astaxie/beego/logs"
-	"github.com/facebookarchive/grace/gracehttp"
 )
 
 type Server struct{}
 
 var server = &Server{}
 
-// Run is the entrypoint for the HTTP servers. It blocks. Used by main.go when
-// not running in static-export mode.
+type bingResp struct {
+	Images []struct {
+		Url string `json:"url"`
+	} `json:"images"`
+}
+
+// Run is the entrypoint for the HTTP servers. It blocks until an interrupt
+// or termination signal triggers graceful shutdown. Used by main.go when not
+// running in static-export mode.
 func Run() error {
-	// View-count tracking has been retired: the per-article 👀 metric was
-	// never load-bearing and added a moving part (sync.Map flush goroutine,
-	// JSON file under <data>) that the new theme deliberately doesn't show.
-	// initViewStore() is no longer called; views.go is kept for tests only.
-	startBackupWorker(make(chan struct{})) // never stopped; gracehttp owns the lifecycle
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	backupStop := make(chan struct{})
+	defer close(backupStop)
+	startBackupWorker(backupStop)
 
 	// Try to load the TLS keypair upfront. Missing or unreadable files
 	// downgrade to a warning so the operator can still run plain HTTP for
@@ -41,7 +52,7 @@ func Run() error {
 	if config.C.Http.Cert != "" && config.C.Http.Key != "" {
 		c, err := tls.LoadX509KeyPair(config.C.Http.Cert, config.C.Http.Key)
 		if err != nil {
-			logs.Warn("TLS keypair could not be loaded, continuing without HTTPS:", err)
+			slog.Warn("TLS keypair could not be loaded, continuing without HTTPS", "err", err)
 		} else {
 			tlsCert = &c
 		}
@@ -60,15 +71,17 @@ func Run() error {
 			handler = server.newHandler()
 		}
 		servers = append(servers, &http.Server{
-			Addr:    config.C.Http.Addr,
-			Handler: handler,
+			Addr:              config.C.Http.Addr,
+			Handler:           handler,
+			ReadHeaderTimeout: 10 * time.Second,
 		})
 	}
 
 	if config.C.Http.Addrs != "" && tlsCert != nil {
 		servers = append(servers, &http.Server{
-			Addr:    config.C.Http.Addrs,
-			Handler: server.newHandler(),
+			Addr:              config.C.Http.Addrs,
+			Handler:           server.newHandler(),
+			ReadHeaderTimeout: 10 * time.Second,
 			TLSConfig: &tls.Config{
 				Certificates: []tls.Certificate{*tlsCert},
 			},
@@ -79,10 +92,36 @@ func Run() error {
 		return fmt.Errorf("no listeners configured: set [http].addr and/or [http].addrs")
 	}
 
-	if err := gracehttp.Serve(servers...); err != nil {
-		return fmt.Errorf("gracehttp.Serve: %w", err)
+	errCh := make(chan error, len(servers))
+	for _, srv := range servers {
+		srv := srv
+		go func() {
+			var err error
+			if srv.TLSConfig != nil {
+				err = srv.ListenAndServeTLS("", "")
+			} else {
+				err = srv.ListenAndServe()
+			}
+			if err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- err
+			}
+		}()
 	}
-	return nil
+
+	var serveErr error
+	select {
+	case <-ctx.Done():
+	case serveErr = <-errCh:
+	}
+
+	shutCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, srv := range servers {
+		if err := srv.Shutdown(shutCtx); err != nil {
+			slog.Warn("http shutdown", "addr", srv.Addr, "err", err)
+		}
+	}
+	return serveErr
 }
 
 func redirectToHTTPS(w http.ResponseWriter, r *http.Request) {
@@ -124,30 +163,38 @@ func (s *Server) newHandler() http.Handler {
 
 func logMiddle(f func(w http.ResponseWriter, r *http.Request)) func(w http.ResponseWriter, r *http.Request) {
 	return func(w http.ResponseWriter, r *http.Request) {
-		logs.Info(fmt.Sprintf("%s %s", r.Method, r.URL))
+		slog.Info("http request", "method", r.Method, "url", r.URL.String())
 		f(w, r)
 	}
+}
+
+func normalizeRoutePath(p string) string {
+	if p == "/" {
+		return "/"
+	}
+	return strings.TrimSuffix(p, "/")
 }
 
 func rootHandler(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/" {
 		t, err := parseHTMLTemplate(themeFor(r) + "/index.html")
 		if err != nil {
-			logs.Error("parse index template:", err)
+			slog.Error("parse index template", "err", err)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 		view := newIndexView(blog.Blog.Groups())
 		if err := t.Execute(w, view); err != nil {
-			logs.Error("exec index template:", err)
+			slog.Error("exec index template", "err", err)
 		}
 		return
 	}
 	// Top-level pages (e.g. pages/about.md → /about). These are matched
 	// last so reserved routes like /post/, /tag/, /atom.xml win first.
+	reqPath := normalizeRoutePath(r.URL.Path)
 	pages := blog.Blog.Articles(blog.BlogTypes["page"])
 	for _, p := range pages {
-		if p.URL == r.URL.Path {
+		if normalizeRoutePath(p.URL) == reqPath {
 			renderPost(w, r, p)
 			return
 		}
@@ -156,13 +203,13 @@ func rootHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func postHandler(w http.ResponseWriter, r *http.Request) {
-	urlPath := r.URL.Path
+	urlPath := normalizeRoutePath(r.URL.Path)
 	matched := findArticle(blog.Blog.Groups(), urlPath)
 	if matched == nil {
 		// Diagnostic: dump up to 5 known URLs so an operator hitting an
 		// unexpected 404 can see what the scanner actually has indexed.
 		known := knownPostURLs(5)
-		logs.Warn(fmt.Sprintf("post 404: requested=%q, %d posts indexed, sample=%v", urlPath, len(blog.Blog.AllPosts()), known))
+		slog.Warn("post 404", "requested", urlPath, "indexed", len(blog.Blog.AllPosts()), "sample", known)
 		notFound(w, r)
 		return
 	}
@@ -194,12 +241,13 @@ func knownPostURLs(n int) []string {
 // (typical with legacy posts whose `url:` was rewritten to `/post/<hex>/<hex>`
 // but whose physical location is now nested deeper). Walk every node.
 func findArticle(list articlepkg.Articles, urlPath string) *articlepkg.Article {
+	target := normalizeRoutePath(urlPath)
 	for _, a := range list {
-		if a.URL == urlPath {
+		if normalizeRoutePath(a.URL) == target {
 			return a
 		}
 		if len(a.SubArticle) > 0 {
-			if hit := findArticle(a.SubArticle, urlPath); hit != nil {
+			if hit := findArticle(a.SubArticle, target); hit != nil {
 				return hit
 			}
 		}
@@ -217,19 +265,19 @@ func renderPost(w http.ResponseWriter, r *http.Request, article *articlepkg.Arti
 
 	parse, err := renderArticleHTML(article)
 	if err != nil {
-		logs.Warn("render markdown:", err)
+		slog.Warn("render markdown", "err", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 	t, err := parseTextTemplate(themeFor(r) + "/post.html")
 	if err != nil {
-		logs.Warn("parse post template:", err)
+		slog.Warn("parse post template", "err", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 	view := newArticleView(article, parse, config.C.Blog.Domain)
 	if err := t.Execute(w, view); err != nil {
-		logs.Warn("exec post template:", err)
+		slog.Warn("exec post template", "err", err)
 	}
 }
 
@@ -247,7 +295,7 @@ func renderPost(w http.ResponseWriter, r *http.Request, article *articlepkg.Arti
 func renderGroup(w http.ResponseWriter, r *http.Request, group *articlepkg.Article, list articlepkg.Articles) {
 	tpl, indexFallback, err := loadGroupTemplate(themeFor(r))
 	if err != nil {
-		logs.Warn("parse group template:", err)
+		slog.Warn("parse group template", "err", err)
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
@@ -258,7 +306,7 @@ func renderGroup(w http.ResponseWriter, r *http.Request, group *articlepkg.Artic
 		view = newGroupView(group, list)
 	}
 	if err := tpl.Execute(w, view); err != nil {
-		logs.Warn("exec group template:", err)
+		slog.Warn("exec group template", "err", err)
 	}
 }
 
@@ -271,7 +319,8 @@ func tagHandler(w http.ResponseWriter, r *http.Request) {
 		var sb strings.Builder
 		sb.WriteString("<ul>")
 		for _, t := range blog.Blog.Tags() {
-			fmt.Fprintf(&sb, "<li><a href=\"/tag/%s\">%s</a></li>", t, t)
+			escaped := template.HTMLEscapeString(t)
+			fmt.Fprintf(&sb, "<li><a href=\"/tag/%s\">%s</a></li>", escaped, escaped)
 		}
 		sb.WriteString("</ul>")
 		writeSyntheticPost(w, r, "Tags", sb.String())
@@ -347,19 +396,19 @@ func writeSyntheticPost(w http.ResponseWriter, r *http.Request, title, bodyHTML 
 	a := &articlepkg.Article{}
 	a.Title = title
 	a.URL = "/"
-	view := newArticleView(a, "<h2>"+title+"</h2>"+bodyHTML, config.C.Blog.Domain)
+	view := newArticleView(a, bodyHTML, config.C.Blog.Domain)
 	_ = t.Execute(w, view)
 }
 
 func notFound(w http.ResponseWriter, r *http.Request) {
-	logs.Warn("404:", r.URL.Path)
+	slog.Warn("404", "path", r.URL.Path)
 	t, err := parseTextTemplate(themeFor(r) + "/post.html")
 	if err == nil {
 		w.WriteHeader(http.StatusNotFound)
 		a := &articlepkg.Article{}
-		a.Title = "Not Found"
+		a.Title = "404 Not Found"
 		a.URL = r.URL.Path
-		view := newArticleView(a, "<h2>404 Not Found</h2><p>Path "+template.HTMLEscapeString(r.URL.Path)+" does not exist.</p><p><a href=\"/\">Home</a></p>", config.C.Blog.Domain)
+		view := newArticleView(a, "<p>Path "+template.HTMLEscapeString(r.URL.Path)+" does not exist.</p><p><a href=\"/\">Home</a></p>", config.C.Blog.Domain)
 		_ = t.Execute(w, view)
 		return
 	}
@@ -462,7 +511,7 @@ func jsHandler(w http.ResponseWriter, r *http.Request) {
 func bingImgHandler(w http.ResponseWriter, r *http.Request) {
 	defer func() {
 		if err := recover(); err != nil {
-			logs.Error("panic in bingImgHandler:", err)
+			slog.Error("panic in bingImgHandler", "err", err)
 		}
 	}()
 	const apiURL = "https://cn.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1"
@@ -471,20 +520,20 @@ func bingImgHandler(w http.ResponseWriter, r *http.Request) {
 
 	apiResp, err := client.Get(apiURL)
 	if err != nil {
-		logs.Error("bing api:", err)
+		slog.Error("bing api", "err", err)
 		http.Error(w, "Server Error", http.StatusBadGateway)
 		return
 	}
 	defer apiResp.Body.Close()
 	if apiResp.StatusCode != http.StatusOK {
-		logs.Error("bing api status:", apiResp.Status)
+		slog.Error("bing api status", "status", apiResp.Status)
 		http.Error(w, "Server Error", http.StatusBadGateway)
 		return
 	}
 
-	var j resp
+	var j bingResp
 	if err := json.NewDecoder(apiResp.Body).Decode(&j); err != nil {
-		logs.Error("bing decode:", err)
+		slog.Error("bing decode", "err", err)
 		http.Error(w, "Server Error", http.StatusBadGateway)
 		return
 	}
@@ -495,7 +544,7 @@ func bingImgHandler(w http.ResponseWriter, r *http.Request) {
 
 	imgResp, err := client.Get("https://cn.bing.com" + j.Images[0].Url)
 	if err != nil {
-		logs.Error("bing fetch:", err)
+		slog.Error("bing fetch", "err", err)
 		http.Error(w, "Server Error", http.StatusBadGateway)
 		return
 	}

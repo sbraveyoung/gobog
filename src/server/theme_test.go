@@ -106,9 +106,15 @@ func TestRewritePathsInHTML(t *testing.T) {
 		},
 		{
 			name:   "internal src gets prefixed",
+			in:     `<script src="/js/site.js"></script>`,
+			prefix: "/__themes/letter",
+			want:   `<script src="/__themes/letter/js/site.js"></script>`,
+		},
+		{
+			name:   "images stay at root",
 			in:     `<img src="/image/cover.png">`,
 			prefix: "/__themes/letter",
-			want:   `<img src="/__themes/letter/image/cover.png">`,
+			want:   `<img src="/image/cover.png">`,
 		},
 		{
 			name:   "protocol-relative is untouched",

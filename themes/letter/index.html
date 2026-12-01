@@ -8,11 +8,26 @@
 <meta property="og:title" content="{{.Site.Title}}">
 <meta property="og:description" content="{{.Site.Description}}">
 <meta property="og:type" content="website">
+<link rel="icon" href="/css/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/atom+xml" href="/atom.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Inter:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Inter:wght@400;500;600&family=Noto+Serif+SC:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="/css/theme.css">
+<link rel="stylesheet" href="/_pagefind/pagefind-ui.css">
+<script>
+(function () {
+  var saved = localStorage.getItem("gobog-theme");
+  var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  if (saved === "dark" || (saved === null && prefersDark)) {
+    document.documentElement.setAttribute("data-theme", "dark");
+  } else if (saved === "light") {
+    document.documentElement.setAttribute("data-theme", "light");
+  }
+  var lang = localStorage.getItem("gobog-lang");
+  if (lang) document.documentElement.setAttribute("lang", lang);
+})();
+</script>
 </head>
 <body>
 <header class="masthead">
@@ -25,6 +40,9 @@
     <a href="/tag/">标签</a>
     {{range .Site.Pages}}<a href="{{.URL}}">{{if eq .URL "/about"}}关于{{else}}{{.Title}}{{end}}</a>{{end}}
     <a href="/atom.xml">RSS</a>
+    <button class="theme-toggle icon-btn" type="button" aria-label="theme">
+      <span class="theme-icon-light">☀</span><span class="theme-icon-dark">☾</span>
+    </button>
   </nav>
 </header>
 
@@ -42,8 +60,9 @@
     </section>
   {{else}}
     <section class="intro">
-      <p class="pull-quote">“All that is gold does not glitter, not all those who wander are lost.”</p>
+      {{if .Site.Subtitle}}<p class="pull-quote">{{.Site.Subtitle}}</p>{{end}}
       <p class="intro-meta">{{.Site.Description}}</p>
+      <div id="site-search" class="hero-search" data-pagefind-ignore></div>
     </section>
   {{end}}
 
@@ -56,7 +75,6 @@
     <div class="post-meta">
       <span>{{.CreateTime.Format "2006-01-02"}}</span>
       <span>· {{.ReadingTimeMin}} min read</span>
-      {{if .ViewCount}}<span>· {{.ViewCount}} views</span>{{end}}
       {{range .Tags}}<a href="/tag/{{.}}" class="tag">#{{.}}</a>{{end}}
     </div>
   </article>
@@ -90,6 +108,23 @@
   <span>© {{.Year}} {{.Site.Author}}. Built with <a href="https://github.com/sbraveyoung/gobog">gobog</a>.</span>
   <span>markdown · obsidian · go</span>
 </footer>
+<script src="/js/site.js" defer></script>
 <script src="/__theme-switcher.js" defer></script>
+{{if and (not .Tag) (not .Group)}}
+<script src="/_pagefind/pagefind-ui.js" onload="
+  if (typeof PagefindUI === 'undefined') return;
+  new PagefindUI({
+    element: '#site-search',
+    showSubResults: true,
+    showImages: false,
+    pageSize: 6,
+    translations: {
+      placeholder: '搜索文章…',
+      zero_results: '没找到 &quot;[SEARCH_TERM]&quot; 相关的内容',
+      load_more: '加载更多',
+    },
+  });
+"></script>
+{{end}}
 </body>
 </html>

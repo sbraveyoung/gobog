@@ -5,11 +5,26 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{if .Tag}}#{{.Tag}} · {{end}}{{.Site.Title}}</title>
 <meta name="description" content="{{.Site.Description}}">
+<link rel="icon" href="/css/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/atom+xml" href="/atom.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Inter:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&family=Inter:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="/css/theme.css">
+<link rel="stylesheet" href="/_pagefind/pagefind-ui.css">
+<script>
+(function () {
+  var saved = localStorage.getItem("gobog-theme");
+  var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  if (saved === "dark" || (saved === null && prefersDark)) {
+    document.documentElement.setAttribute("data-theme", "dark");
+  } else if (saved === "light") {
+    document.documentElement.setAttribute("data-theme", "light");
+  }
+  var lang = localStorage.getItem("gobog-lang");
+  if (lang) document.documentElement.setAttribute("lang", lang);
+})();
+</script>
 </head>
 <body>
 
@@ -22,13 +37,16 @@
   <div class="mast-name">
     <div class="kicker accent">⁂   essays · notes · marginalia   ⁂</div>
     <h1 class="title-mark"><a href="/">{{.Site.Title}}</a></h1>
-    <div class="kicker muted">since 2019 · by {{.Site.Author}}</div>
+    <div class="kicker muted">{{if .Site.Subtitle}}{{.Site.Subtitle}} · {{end}}by {{.Site.Author}}</div>
     <nav class="mast-nav">
       <a href="/" class="{{if not .Tag}}active{{end}}">Front</a>
       <a href="/tag/">Tags</a>
       <a href="/archive">Archive</a>
       {{range .Site.Pages}}<a href="{{.URL}}">{{if eq .URL "/about"}}About{{else}}{{.Title}}{{end}}</a>{{end}}
       <a href="/atom.xml">RSS</a>
+      <button class="theme-toggle icon-btn" type="button" aria-label="theme">
+        <span class="theme-icon-light">☀</span><span class="theme-icon-dark">☾</span>
+      </button>
     </nav>
   </div>
 </header>
@@ -45,6 +63,8 @@
     <div class="kicker accent">── section</div>
     <h2 class="page-title">{{.Group}}</h2>
   </section>
+{{else}}
+  <div id="site-search" class="hero-search" data-pagefind-ignore></div>
 {{end}}
 
 {{/* Pinned / feature article: first pinned, else first article */}}
@@ -56,7 +76,7 @@
     {{if .Summary}}<p class="feature-lede"><em>{{.Summary}}</em></p>{{end}}
     <div class="feature-meta">
       <span>by {{$.Site.Author}} · {{.CreateTime.Format "2006-01-02"}}</span>
-      <span>continue reading →</span>
+      <span><a href="{{.URL}}">continue reading →</a></span>
     </div>
   </div>
   <div class="feature-art">
@@ -107,6 +127,23 @@
   <span>built with <a href="https://github.com/sbraveyoung/gobog">gobog</a> · markdown · go</span>
   <span>© {{.Year}} {{.Site.Author}}</span>
 </footer>
+<script src="/js/site.js" defer></script>
 <script src="/__theme-switcher.js" defer></script>
+{{if and (not .Tag) (not .Group)}}
+<script src="/_pagefind/pagefind-ui.js" onload="
+  if (typeof PagefindUI === 'undefined') return;
+  new PagefindUI({
+    element: '#site-search',
+    showSubResults: true,
+    showImages: false,
+    pageSize: 6,
+    translations: {
+      placeholder: '搜索文章…',
+      zero_results: '没找到 &quot;[SEARCH_TERM]&quot; 相关的内容',
+      load_more: '加载更多',
+    },
+  });
+"></script>
+{{end}}
 </body>
 </html>

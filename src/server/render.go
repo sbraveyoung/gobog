@@ -56,7 +56,7 @@ func renderArticleHTML(article *articlepkg.Article) (string, error) {
 	if cached, ok := article.CachedHTML(); ok {
 		return cached, nil
 	}
-	src := append([]byte("## "+article.Title+"\n"), article.Content...)
+	src := append([]byte(nil), article.Content...)
 	src = expandWikilinks(src, blog.Blog.Wiki())
 
 	src, mathStash := protectMath(src)

@@ -1,13 +1,3 @@
-[log]
-log_path="./logs/gobog.log" #log file name
-level=7                     #log level
-maxlines=0                  #max lines per file
-maxsize=0                   #max size per file
-daily=true                  #daily rotate
-maxdays=10                  #how many days saved log file
-color=true                  #color
-perm="0755"                 #permission
-
 [http]
 cert="${YOUR_CERT_PATH}/1_sbrave.cn_bundle.crt"
 key="${YOUR_CERT_PATH}/2_sbrave.cn.key"
@@ -43,6 +33,11 @@ include_drafts=false
 # behaves the same way: dropped from listings + sitemap + atom unless this
 # flag is on.
 include_hidden=false
+# Optional IANA timezone for interpreting front-matter dates in Atom/sitemap
+# (e.g. "Asia/Shanghai"). Blank defaults to UTC.
+timezone="Asia/Shanghai"
+# Maximum entries included in Atom feed (defaults to 50 when <= 0).
+feed_limit=50
 
 # Auth gates two things: viewing notes that have `private: true` in their
 # front-matter, and creating new code snippets via POST /snippet. When either

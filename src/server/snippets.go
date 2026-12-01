@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,7 +14,6 @@ import (
 
 	articlepkg "github.com/sbraveyoung/gobog/src/article"
 	"github.com/sbraveyoung/gobog/src/config"
-	"github.com/astaxie/beego/logs"
 )
 
 // Snippet sharing — gist-style. Each snippet is a tiny markdown blob (or
@@ -85,18 +85,18 @@ func createSnippet(w http.ResponseWriter, r *http.Request) {
 	id, err := newSnippetID()
 	if err != nil {
 		http.Error(w, "id gen failed", http.StatusInternalServerError)
-		logs.Error("snippet id gen:", err)
+		slog.Error("snippet id gen", "err", err)
 		return
 	}
 	dir, err := snippetDir()
 	if err != nil {
 		http.Error(w, "snippet dir not writable", http.StatusInternalServerError)
-		logs.Error("snippet dir:", err)
+		slog.Error("snippet dir", "err", err)
 		return
 	}
 	if err := os.WriteFile(filepath.Join(dir, id+".md"), []byte(body), 0o644); err != nil {
 		http.Error(w, "snippet write failed", http.StatusInternalServerError)
-		logs.Error("snippet write:", err)
+		slog.Error("snippet write", "err", err)
 		return
 	}
 
@@ -148,7 +148,7 @@ func showSnippet(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	view := newArticleView(a, rendered, config.C.Blog.Domain)
 	if err := t.Execute(w, view); err != nil {
-		logs.Warn("snippet render:", err)
+		slog.Warn("snippet render", "err", err)
 	}
 }
 

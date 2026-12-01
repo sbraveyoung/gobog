@@ -2,3 +2,6 @@
 /cert/*
 /logs/*
 /gobog
+/.planning/
+/.brooks-lint-history.json
+.DS_Store

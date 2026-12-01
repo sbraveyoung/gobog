@@ -1,26 +1,15 @@
-# FROM centos:8
-FROM golang:latest
+FROM golang:1.25-alpine AS builder
+WORKDIR /build
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=0 go build -o /gobog ./src
+
+FROM alpine:3.21
 LABEL maintainer="sbraveyoung <sbraveyoung@gmail.com>"
+WORKDIR /app
+COPY --from=builder /gobog /app/gobog
+COPY conf ./conf
+COPY themes ./themes
 
-#build command: docker build -t gobog
-#run command: docker run -v $(pwd)/../blog:/go/src/github.com/sbraveyoung/blog gobog
-ARG  CERT_PATH=..\\/blog\\/cert
-ARG  SOURCE_PATH=..\\/blog\\/source
-ARG  IMAGE_PATH=..\\/..\\/blog\\/source\\/image
-
-# RUN yum -y install wget
-# RUN wget https://golang.org/dl/go1.16.7.linux-amd64.tar.gz \
-    # && tar xvf go1.16.7.linux-amd64.tar.gz \
-    # && cp -r go /usr/local/go
-    #
-
-COPY . $GOPATH/src/github.com/sbraveyoung/gobog
-WORKDIR $GOPATH/src/github.com/sbraveyoung/gobog
-
-# RUN /usr/local/go/bin/go build src/main.go
-RUN go build src/main.go
-RUN sed -i "s/\${YOUR_CERT_PATH}/$CERT_PATH/g" conf/config.toml
-RUN sed -i "s/\${YOUR_SOURCE_PATH}/$SOURCE_PATH/g" conf/config.toml
-RUN sed -i "s/\${IMAGE_PATH}/$IMAGE_PATH/g" script/export.sh
-
-CMD ./main
+CMD ["/app/gobog", "-config", "conf/config.toml"]

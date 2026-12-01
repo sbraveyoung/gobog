@@ -272,3 +272,36 @@ func TestWithheldMarkdownLinksKeepLabelsButTyposAndExternalLinksRemain(t *testin
 		}
 	}
 }
+
+func TestExportDoesNotDuplicateImagesAcrossThemes(t *testing.T) {
+	root := t.TempDir()
+	out := t.TempDir()
+	prev := config.C.Blog
+	config.C.Blog.Source = root
+	config.C.Blog.Theme = "../../themes/minimal"
+	t.Cleanup(func() { config.C.Blog = prev })
+
+	os.MkdirAll(filepath.Join(root, "post"), 0755)
+	os.MkdirAll(filepath.Join(root, "resource/image"), 0755)
+	os.WriteFile(filepath.Join(root, "resource/image/photo.png"), []byte("pngdata"), 0644)
+	os.WriteFile(filepath.Join(root, "post/hello.md"), []byte("---\ntitle: Hello\nurl: /post/hello\nid: hello\ncreate_time: 2026-10-12 12:00:00\n---\n![[photo.png]]\n"), 0644)
+	if err := blog.Blog.Reload(); err != nil {
+		t.Fatal(err)
+	}
+	if err := Export(out); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "image/photo.png")); err != nil {
+		t.Fatalf("root image missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "__themes/sepia/image")); !os.IsNotExist(err) {
+		t.Fatalf("expected no duplicate theme image dir, got err=%v", err)
+	}
+	html, err := os.ReadFile(filepath.Join(out, "__themes/sepia/post/hello/index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(html), `src="/image/photo.png"`) {
+		t.Errorf("sepia theme post did not preserve root image path: %s", html)
+	}
+}

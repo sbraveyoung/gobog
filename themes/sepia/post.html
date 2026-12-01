@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ .Title }} · {{ .Site.Title }}</title>
+<title>{{ html .Title }} · {{ html .Site.Title }}</title>
 <link rel="icon" href="/css/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/atom+xml" href="/atom.xml" title="Atom feed">
 <link rel="stylesheet" href="/css/main.css">
@@ -33,7 +33,7 @@
   <div class="row">
     <a class="brand" href="/" aria-label="home">
       <svg class="brand-mark" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true"><use href="/css/icon.svg#mark"/></svg>
-      <span class="brand-text">{{ .Site.Title }}</span>
+      <span class="brand-text">{{ html .Site.Title }}</span>
     </a>
     <button class="nav-toggle" type="button" aria-label="menu" aria-expanded="false">≡</button>
     <nav class="site-nav">
@@ -54,10 +54,11 @@
   <article class="post" data-pagefind-body>
     {{ if .CoverURL }}<img class="post-cover" src="{{ .CoverURL }}" alt="" loading="lazy">{{ end }}
     <header class="post-head">
+      <h1 class="post-title">{{ html .Title }}</h1>
       <div class="post-meta">
         {{ if .Pinned }}<span class="badge badge-pin" title="pinned">★ pinned</span>{{ end }}
         {{ if .Private }}<span class="badge badge-priv" title="private">● private</span>{{ end }}
-        {{ if .AI }}<span class="badge badge-ai" title="{{ .AILabel }}">🤖 {{ .AILabel }}</span>{{ end }}
+        {{ if .AI }}<span class="badge badge-ai" title="{{ html .AILabel }}">🤖 {{ html .AILabel }}</span>{{ end }}
         {{ if .CreateTime }}<span>{{ .CreateTime }}</span>{{ end }}
         {{ if .WordCount }}<span>· {{ .WordCount }} 字</span>{{ end }}
         {{ if .ReadingTimeMin }}<span>· {{ .ReadingTimeMin }} min</span>{{ end }}

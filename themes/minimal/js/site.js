@@ -1,18 +1,18 @@
-/* gobog · minimal theme · site.js
- * No framework, no bundler — runs straight off the CDN.
+/* gobog · unified theme site.js
+ * No framework, no bundler — runs straight off the static export or HTTP server.
  *
  * Responsibilities:
  *   - mobile nav toggle
  *   - light/dark theme toggle (persists in localStorage; auto-follow OS
  *     when no override is set)
  *   - 中/EN language toggle (sets html[lang], persists choice)
- *   - reading-progress bar on .post-body
- *   - floating TOC: build from h2/h3, show button when ≥ 3 headings,
+ *   - reading-progress bar on .post-body / .prose / .press-prose
+ *   - floating TOC: build from h2/h3, show button when >= 3 headings,
  *     slide-in drawer with backdrop, dismiss on click outside / link
  *     click / Escape; current-section highlight via IntersectionObserver
  *   - code-block "copy" button
  *   - MathJax 3 conditional loader (matrix-friendly via ams package),
- *     fires only when the post body contains $...$ / $$...$$ / \\( / \\[
+ *     fires only when the post body contains $...$ / $$...$$ / \( / \[
  */
 (function () {
   // --- mobile nav ---
@@ -30,8 +30,6 @@
   if (themeBtn) {
     themeBtn.addEventListener("click", function () {
       var cur = document.documentElement.getAttribute("data-theme");
-      // Derive from prefers-color-scheme when no explicit attribute is
-      // set, so the first click flips against what the user is seeing.
       if (!cur) {
         cur = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       }
@@ -53,17 +51,22 @@
   }
 
   // --- post-only enhancements below this line ---
-  var body = document.querySelector(".post-body");
+  var body = document.querySelector(".post-body, .prose, .press-prose");
   if (!body) return;
 
   // --- reading progress ---
+  var innerBar = document.querySelector(".reading-progress-bar");
   var bar = document.querySelector(".reading-progress");
-  if (bar) {
+  if (innerBar || bar) {
     var update = function () {
       var rect = body.getBoundingClientRect();
       var total = body.offsetHeight - window.innerHeight;
       var pct = total > 0 ? Math.max(0, Math.min(1, (-rect.top) / total)) : 0;
-      bar.style.transform = "scaleX(" + pct + ")";
+      if (innerBar) {
+        innerBar.style.width = (pct * 100) + "%";
+      } else if (bar) {
+        bar.style.transform = "scaleX(" + pct + ")";
+      }
     };
     document.addEventListener("scroll", update, { passive: true });
     window.addEventListener("resize", update);
@@ -71,8 +74,6 @@
   }
 
   // --- floating TOC ---
-  // Build only when the article has ≥ 3 headings; otherwise the navigation
-  // would be more noise than value.
   var headings = body.querySelectorAll("h2, h3");
   var toggle = document.querySelector(".toc-toggle");
   var panel = document.getElementById("post-toc");
@@ -112,8 +113,6 @@
     var closeBtn = panel.querySelector(".toc-close");
     if (closeBtn) closeBtn.addEventListener("click", closeDrawer);
     backdrop.addEventListener("click", closeDrawer);
-    // Auto-close after picking a section, otherwise the drawer hides
-    // the scroll target on small screens.
     list.addEventListener("click", function (e) {
       if (e.target.tagName === "A") closeDrawer();
     });
@@ -121,9 +120,6 @@
       if (e.key === "Escape" && panel.classList.contains("is-open")) closeDrawer();
     });
 
-    // Current-section highlight. IntersectionObserver fires as headings
-    // cross into the top quarter of the viewport; we track the most
-    // recent intersecting one.
     if ("IntersectionObserver" in window) {
       var active = null;
       var io = new IntersectionObserver(function (entries) {
@@ -147,7 +143,7 @@
     btn.type = "button";
     btn.className = "copy-btn";
     btn.textContent = "copy";
-    btn.style.cssText = "position:absolute;top:6px;right:8px;font-size:11px;padding:2px 8px;border-radius:4px;border:1px solid var(--border);background:var(--bg-card);color:var(--fg-soft);cursor:pointer;opacity:0;transition:opacity .15s;";
+    btn.style.cssText = "position:absolute;top:6px;right:8px;font-size:11px;padding:2px 8px;border-radius:4px;border:1px solid var(--border,var(--rule,#ccc));background:var(--bg-card,var(--paper,#fff));color:var(--fg-soft,var(--muted,#555));cursor:pointer;opacity:0;transition:opacity .15s;";
     pre.addEventListener("mouseenter", function () { btn.style.opacity = "1"; });
     pre.addEventListener("mouseleave", function () { btn.style.opacity = "0"; });
     btn.addEventListener("click", function () {
@@ -161,9 +157,6 @@
   });
 
   // --- MathJax 3, conditional ---
-  // Matrix support comes via the `ams` package, included in the default
-  // tex-mml-chtml bundle. `skipHtmlTags` keeps shell scripts and code
-  // blocks from being treated as math when they happen to contain `$`.
   var raw = body.textContent || "";
   var hasMath = /\$\$|\$[^\s$][^$]*\$|\\\(|\\\[|\\begin\{/.test(raw);
   if (hasMath) {

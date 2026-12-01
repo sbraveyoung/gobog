@@ -72,21 +72,23 @@ CRC32 hex，保证 URL 始终可寻址）。
 
 ## 主题
 
-仓库自带六套主题：minimal、sepia、ocean、letter、press、tufte，，通过 `[blog].theme = "themes/<name>"` 选择：
+仓库自带六套统一功能的主题，通过 `[blog].theme = "themes/<name>"` 选择：
 
 | 主题               | 风格                                |
 | ------------------ | ----------------------------------- |
 | `themes/minimal`   | 默认主题，黑白极简                  |
 | `themes/sepia`     | 暖色调，类似纸质阅读体验            |
 | `themes/ocean`     | 冷蓝调，安静耐看                    |
+| `themes/letter`    | 奶油纸文人风，Newsreader 衬线排版   |
+| `themes/press`     | 杂志编辑风，DM Serif Display + 双栏 |
+| `themes/tufte`     | 学术笔记风，右侧信息栏 + IBM Plex   |
 
-六套主题共享 HTML 模板（`index.html`、`group.html`、`post.html`）和
-JavaScript，只是 CSS 颜色 token 不同。每个主题都支持：
+六套主题在静态导出时共享根目录 `/image/` 附件（避免重复复制），并支持：
 
-- 自动跟随系统深色 / 浅色，也支持手动切换（`localStorage` 持久化）
-- 中文 / English 导航切换（同样持久化）
-- 移动端友好的导航栏、阅读进度条、代码块复制按钮
-- 桌面端（视口 ≥ 1100px）右侧目录侧边栏；窄屏自动隐藏，避免上滑时遮挡正文
+- 自动跟随系统深色 / 浅色与手动切换（`localStorage` 持久化）
+- 首页 Pagefind 客户端搜索框（`/_pagefind/`）
+- 阅读进度条、悬浮目录抽屉（≥ 3 个标题）、代码块复制按钮、按需 MathJax 3 与可选 Giscus 评论
+- 移动端适配导航栏与打印样式表
 
 ## Front-matter
 
@@ -159,6 +161,8 @@ exclude_dirs    = []                     # 顶级要跳过的目录名
 cname           = "example.com"          # 写入 <export>/CNAME
 include_drafts  = false
 include_hidden  = false
+timezone        = "Asia/Shanghai"        # 可选 IANA 时区，用于 Atom/sitemap；留空按 UTC
+feed_limit      = 50                     # Atom 订阅最多条目数（<= 0 默认 50）
 
 [http]
 addr            = ":80"
@@ -173,7 +177,7 @@ password_hash   = ""                     # printf 'pw' | sha256sum
 realm           = "gobog"
 
 [data]
-dir             = "./gobog-data"         # views.json, snippets/, wm-cache/, backups/
+dir             = "./gobog-data"         # snippets/, wm-cache/, backups/
 
 [image]
 watermark_text     = ""                  # 设值后启用；只对 JPEG/PNG 生效
@@ -233,80 +237,50 @@ GitHub Pages 就直接 serve。Obsidian 插件
 ## 开发
 
 ```sh
-go test ./src/...           # 单元测试
-go test -race ./src/...     # 必须过；多个 handler 共享状态
-go run src/main.go -config conf/config.toml
-make build                  # clean + go build -o gobog src/main.go
-make release                # 打 release 包到 release/
+go test ./src/... ./cmd/...  # 单元测试
+go test -race ./...          # 必须过；多个 handler 共享状态
+go vet ./...
+go run ./src -config conf/config.toml
+make build                   # clean + go build -o gobog ./src
+make release                 # 打 release 包到 release/
 ```
 
-测试和包放在一起：
+需要 Go 1.25+。测试和包放在一起：
 
 | 包 | 覆盖 |
 | --- | --- |
-| `src/article` | front-matter 解析、原地重写稳定性、tag 切分、CJK + ASCII 字数、排序（group → pinned → 日期）、摘要提取、draft/hidden/private/pin/AI 语义、惰性 HTML 缓存、slugify + hex 回退 |
-| `src/blog` | vault 三层嵌套扫描、`.obsidian` 跳过、按 basename 的图片索引、legacy 布局回退、`exclude_dirs`、`layout="vault"` 强制 |
-| `src/server` | wikilink 展开（8 种）、`urlToFile` 映射、`withoutPrivate` 递归过滤、`safeServeFile` 穿越防护、`requireAuth` 决策矩阵、计数器持久化 + 并发增量、snippet POST/GET/auth、水印缓存命中、tar 内容 + 轮转、cover URL helper、`findArticle` 精确匹配（含 front-matter pinned 非前缀 URL）、TLS 缺证书优雅降级 |
+| `src/article` | front-matter 解析、原地重写与规范化稳定性、tag 切分、CJK + ASCII 字数、排序、摘要提取、draft/hidden/private/pin/AI 语义、惰性 HTML 缓存、slugify + hex 回退 |
+| `src/blog` | vault 三层嵌套扫描、`_folder.md` 目录继承否决、`.obsidian` 跳过、按 basename 的图片索引、legacy 布局回退、`exclude_dirs`、路由与标签安全校验 |
+| `src/server` | wikilink 展开、`urlToFile` 映射、`withoutPrivate` 递归过滤、`safeServeFile` 穿越防护、`requireAuth` 决策矩阵、snippet POST/GET/auth、水印缓存命中、tar 内容 + 轮转、cover URL helper、`findArticle` 精确匹配、TLS 缺证书降级、Atom 条目上限与时区、XSS 转义、6 套主题完整导出 |
+| `cmd/frontmatter` | dry-run、库外备份应用、幂等重复执行、非法 YAML 中止 |
 
 测试二进制通过 `os.Args[0]` 后缀 `.test` 自识别，跳过 `config.init()`（不解析 flag、
 不读 TOML）和 `blog.init()`（不扫盘、不起 fsnotify）。需要状态的测试自己设置
 `config.C` 并调 `blog.Blog.SetForTesting`。
 
-## 主题
-
-`themes/simple/` 是默认主题，Go 模板 + CSS 的组合：
-
-```
-themes/simple/
-├── index.html      首页 + 分组着陆页（遍历 *Article slice）
-├── post.html       单篇文章页
-├── login.html      预留（暂未接入）
-├── resume.html     预留（暂未接入）
-└── css/
-    ├── home.css, main.css, prism.css, resume.css   （legacy）
-    └── theme.css   （覆盖 + 暗色模式 + 新布局）
-```
-
-模板拿到的是嵌入了 `*Article` 的 `articleView` 包装，`Parse` 字段被请求局部覆盖
-（避免并发请求改同一个 `Article.Parse`）。新主题可以直接用 `{{.Title}}`、
-`{{.URL}}`、`{{.Tags}}`、`{{.Summary}}`、`{{.WordCount}}`、`{{.ReadingTimeMin}}`、
-`{{.ViewCount}}`、`{{.Pinned}}`、`{{.Private}}`、`{{.AI}}`、`{{.AILabel}}`、
-`{{.CoverURL}}`、`{{.Canonical}}`、`{{.Domain}}`。
-
-`simple` 主题自带：
-
-- 自定义语义化 header（去 Bootstrap、去 jQuery、去 Google Analytics）
-- 暗色模式开关，状态写到 `localStorage`，默认尊重 `prefers-color-scheme`
-- 阅读进度条 + 自动构建 TOC（≥3 个标题、≥1100px 视口）
-- Hero 封面图、OG meta
-- 代码块：hover 出 copy 按钮 + 超 20 行自动折叠
-- Prism 惰性加载（仅当页面有代码）和 MathJax 惰性加载（仅当出现 `$` / `\(`）
-- `@media print` 隐藏 nav / footer / TOC / copy / fold 按钮，展开折叠代码，强制黑白
-
 ## 项目结构
 
 ```
 src/
-├── main.go              入口 — 在 Run() 和 Export() 之间分流
+├── main.go              入口 — 内嵌 tzdata，在 Run() 和 Export() 之间分流
 ├── config/              TOML 加载、flag 解析（-config / -export）
-├── article/             Meta + Article + Articles 排序，ParseFile / NewArticle
+├── article/             Meta + Article + Articles 排序，ParseFile / NormalizeFrontMatter
 └── server/
-    ├── server.go        HTTP 路由 + Run 主循环 + handlers
+    ├── server.go        HTTP 路由 + 优雅退出循环 + handlers
     ├── render.go        goldmark + wikilink 预处理 + articleView 包装
-    ├── feed.go          atom + sitemap + robots
-    ├── export.go        静态导出，withoutPrivate 过滤
+    ├── feed.go          atom（限制条数 + 时区）+ sitemap + robots
+    ├── export.go        静态导出，withoutPrivate 过滤，多主题共享 /image/
     ├── auth.go          HTTP Basic auth helper
-    ├── views.go         atomic 浏览量计数 + JSON 持久化
     ├── snippets.go      gist 风格 POST + GET handlers
     ├── watermark.go     图片叠加 + 磁盘缓存
     └── backup.go        周期 tar.gz + 轮转
 
-src/blog/                BlogST、WikiIndex、Reload、fsnotify watcher
-themes/simple/           默认主题
+src/blog/                BlogST、WikiIndex、FolderHidden、Reload、fsnotify watcher
+cmd/frontmatter/         批量 front-matter 整理工具
+themes/                  minimal / sepia / ocean / letter / press / tufte
 conf/config.toml         配置示例
-script/export.sh         遗留的 curl 风格导出（保留参考；正解走 Go 子命令）
-dockerfile               容器构建（替换 ${YOUR_*} 占位符）
-.github/workflows/       CI：master 分支推多架构镜像
+dockerfile               多阶段 Go 1.25 → Alpine 容器构建
+.github/workflows/       ci.yml（测试/vet/构建）与 build_docker.yml
 ```
 
 ## 架构说明
@@ -326,7 +300,7 @@ if config.ExportDir != "" {
 1. `config.init` 解析 flag + TOML 写到 `config.C`（`go test` 下跳过）。
 2. `blog.init` 构造 `blog.Blog`，调一次 `Reload()`；服务模式下还起 fsnotify watcher
    （`go test` 和 export 模式跳过）。
-3. `server.Run()`（服务模式）加载 TLS、组装 mux、阻塞在 `gracehttp.Serve`。
+3. `server.Run()`（服务模式）加载 TLS、组装 mux，并在 `SIGINT`/`SIGTERM` 时通过 `http.Server.Shutdown` 优雅退出。
 
 读 `BlogST` 都走带 `RWMutex` 的访问器；`Reload()` 在写锁里整体替换
 `articles`/`byTag`/`wiki` 三元组，请求处理只会看到旧或新的完整状态，绝不会看到中间态。
@@ -336,7 +310,7 @@ Markdown 渲染按 `*Article` 通过 `sync/atomic.Value` 缓存。热加载会�
 
 ## License
 
-MIT（待补充 `LICENSE`；上游仓库目前没有 license 文件，欢迎以 MIT 协议贡献）。
+MIT（详见 [LICENSE](./LICENSE)）。
 
 ## 发布管线
 

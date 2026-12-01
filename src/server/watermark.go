@@ -11,6 +11,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -18,7 +19,6 @@ import (
 	"sync"
 
 	"github.com/sbraveyoung/gobog/src/config"
-	"github.com/astaxie/beego/logs"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/basicfont"
 	"golang.org/x/image/math/fixed"
@@ -47,7 +47,7 @@ func serveWatermarked(w http.ResponseWriter, r *http.Request, sourcePath string)
 
 	cachePath, err := watermarkCachePath(sourcePath, fi.ModTime().UnixNano(), ext)
 	if err != nil {
-		logs.Warn("watermark cache path:", err)
+		slog.Warn("watermark cache path", "err", err)
 		return false
 	}
 
@@ -63,7 +63,7 @@ func serveWatermarked(w http.ResponseWriter, r *http.Request, sourcePath string)
 	}
 	out, err := applyWatermark(src, ext, config.C.Image.WatermarkText, config.C.Image.WatermarkPosition)
 	if err != nil {
-		logs.Warn("watermark:", err)
+		slog.Warn("watermark", "err", err)
 		return false
 	}
 

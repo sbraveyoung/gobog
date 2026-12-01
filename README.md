@@ -37,23 +37,23 @@ for backward compatibility, but new vaults should use the canonical paths.
 
 ## Themes
 
-Three themes ship in-tree:
+Six unified themes ship in-tree:
 
-| Theme               | Vibe                          |
-| ------------------- | ----------------------------- |
-| `themes/minimal`    | Default. Black-ink, neutral.  |
-| `themes/sepia`      | Warm, paper-feel reading.     |
-| `themes/ocean`      | Cool blue, calm.              |
+| Theme            | Vibe                                    |
+| ---------------- | --------------------------------------- |
+| `themes/minimal` | Default. Black-ink, neutral.            |
+| `themes/sepia`   | Warm, paper-feel reading.               |
+| `themes/ocean`   | Cool blue, calm.                        |
+| `themes/letter`  | Literary warm cream + Newsreader serif. |
+| `themes/press`   | Editorial magazine + two-column prose.  |
+| `themes/tufte`   | Academic notebook + margin sidebar.     |
 
-All six share the same templates (`index.html` for the home, `group.html`
-for sub-listings, `post.html` for a single article) and JavaScript. Only
-the CSS color tokens differ. Pick one with `[blog].theme = "themes/<name>"`.
+Pick the default theme with `[blog].theme = "themes/<name>"`. Static exports also generate `/__themes/<name>/` variants sharing root `/image/` assets, and every theme ships:
 
-Every theme supports:
-
-- 中文 / English nav toggle (persists in `localStorage`)
-- system dark/light following with a manual override (also persisted)
-- mobile nav, reading-progress bar, auto-built TOC, code-copy button
+- system dark/light auto-follow + manual toggle (`localStorage`)
+- Pagefind client search integration on homepages (`/_pagefind/`)
+- reading progress bar, floating TOC drawer (`>= 3` headings), code-copy button, conditional MathJax 3, and optional Giscus comments
+- mobile-friendly navigation and print stylesheet
 
 ## Quick start
 
@@ -104,25 +104,6 @@ encounters a note that's missing `id` / `url` / `title` / `create_time`,
 it fills them in deterministically and **persists them back to the `.md`
 file** so URLs stay stable across renames and moves. This is original
 gobog product design, retained.
-
-## Themes
-
-Six themes ship in-tree: minimal, sepia, ocean, letter, press and tufte. Pick one with `[blog].theme = "themes/<name>"`.
-
-| Theme              | Vibe                            |
-| ------------------ | ------------------------------- |
-| `themes/minimal`   | Default. Black-ink, neutral.    |
-| `themes/sepia`     | Warm, paper-feel reading.       |
-| `themes/ocean`     | Cool blue, calm.                |
-
-All six share the same templates (`index.html`, `group.html`, `post.html`)
-and JavaScript — only the CSS color tokens differ. Each supports:
-
-- system dark/light auto-follow + manual toggle (persists in `localStorage`)
-- 中文 / English nav toggle (also persisted)
-- mobile-friendly header, reading-progress bar, code-copy button
-- a TOC sidebar on viewports ≥ 1100px; hidden on narrower screens so it
-  never overlays the article body when scrolling
 
 ## Front-matter
 
@@ -195,6 +176,8 @@ exclude_dirs    = []                     # vault top-level dirs to skip
 cname           = "example.com"          # written to <export>/CNAME
 include_drafts  = false
 include_hidden  = false
+timezone        = "Asia/Shanghai"        # optional IANA timezone for Atom/sitemap; blank → UTC
+feed_limit      = 50                     # max Atom entries (<= 0 defaults to 50)
 
 [http]
 addr            = ":80"
@@ -209,7 +192,7 @@ password_hash   = ""                     # printf 'pw' | sha256sum
 realm           = "gobog"
 
 [data]
-dir             = "./gobog-data"         # views.json, snippets/, wm-cache/, backups/
+dir             = "./gobog-data"         # snippets/, wm-cache/, backups/
 
 [image]
 watermark_text     = ""                  # set to enable; JPEG/PNG only
@@ -276,85 +259,52 @@ This layout is the same shape as `<user>.github.io` repositories. Push
 ## Development
 
 ```sh
-go test ./src/...           # unit tests
-go test -race ./src/...     # required gate; many handlers race on shared state
-go run src/main.go -config conf/config.toml
-make build                  # cleans and runs go build -o gobog src/main.go
-make release                # stage gobog + conf/ + themes/ under release/
+go test ./src/... ./cmd/...     # unit tests
+go test -race ./...             # required gate; many handlers race on shared state
+go vet ./...
+go run ./src -config conf/config.toml
+make build                      # cleans and runs go build -o gobog ./src
+make release                    # stage gobog + conf/ + themes/ under release/
 ```
 
-Tests live next to their packages:
+Requires Go 1.25+. Tests live next to their packages:
 
 | Package | What's covered |
 | --- | --- |
-| `src/article` | front-matter parsing, in-place rewrite stability, tag splitting, CJK + ASCII word counting, sort order (groups → pinned → date), summary extraction, draft/hidden/private/pin/AI semantics, lazy HTML cache, slugify + hex fallback |
-| `src/blog` | vault-layout scan with 3-level nesting, `.obsidian` skipped, image index by basename, legacy-layout fallback, `exclude_dirs`, `layout="vault"` override |
-| `src/server` | wikilink expansion (8 cases), `urlToFile` mapping, `withoutPrivate` recursive filter, `safeServeFile` traversal guard, `requireAuth` decision matrix, view counter persistence + concurrent increment, snippet POST/GET/auth, watermark cache hit, backup tar contents + rotation, cover URL helper, `findArticle` exact-match (incl. front-matter-pinned non-prefix URLs), TLS missing-cert graceful fallback |
+| `src/article` | front-matter parsing, in-place rewrite & normalization stability, tag splitting, CJK + ASCII word counting, sort order, summary extraction, visibility/pin/AI semantics, lazy HTML cache, slugify + hex fallback |
+| `src/blog` | vault-layout scan with 3-level nesting, `_folder.md` inheritance, `.obsidian` skipped, image index by basename, legacy-layout fallback, `exclude_dirs`, route/tag safety validation |
+| `src/server` | wikilink expansion, `urlToFile` mapping, `withoutPrivate` recursive filter, `safeServeFile` traversal guard, `requireAuth` decision matrix, snippet POST/GET/auth, watermark cache hit, backup tar contents + rotation, cover URL helper, `findArticle` exact-match, TLS missing-cert graceful fallback, Atom feed cap/timezone & sitemap escaping, XSS escaping, all 6 themes export |
+| `cmd/frontmatter` | dry-run, apply with out-of-tree backups, idempotent repeat, invalid YAML abort |
 
 The test binary detects itself via `os.Args[0]` ending in `.test` and
 short-circuits `config.init()` (no flag parsing, no TOML read) and
 `blog.init()` (no disk scan, no fsnotify). Tests that need state should set
 `config.C` directly and call `blog.Blog.SetForTesting`.
 
-## Theme
-
-`themes/simple/` is the default theme. It's a small Go template pair plus
-CSS:
-
-```
-themes/simple/
-├── index.html      homepage + group landing (loops *Article slice)
-├── post.html       single article page
-├── login.html      reserved (not yet wired)
-├── resume.html     reserved (not yet wired)
-└── css/
-    ├── home.css, main.css, prism.css, resume.css   (legacy)
-    └── theme.css   (overrides + dark mode + new layout)
-```
-
-Templates receive an `articleView` wrapper that embeds `*Article` and
-shadows `Parse` with a per-request rendered string. New themes can rely on
-`{{.Title}}`, `{{.URL}}`, `{{.Tags}}`, `{{.Summary}}`, `{{.WordCount}}`,
-`{{.ReadingTimeMin}}`, `{{.ViewCount}}`, `{{.Pinned}}`, `{{.Private}}`,
-`{{.AI}}`, `{{.AILabel}}`, `{{.CoverURL}}`, `{{.Canonical}}`, `{{.Domain}}`.
-
-The `simple` theme ships:
-
-- Custom semantic header (no Bootstrap, no jQuery, no Google Analytics)
-- Dark mode toggle, persisted to `localStorage`, respects `prefers-color-scheme`
-- Reading progress bar + auto-built TOC (≥3 headings, ≥1100px viewport)
-- Hero cover image, OG meta
-- Code blocks: hover copy button + auto-fold for blocks > 20 lines
-- Lazy-loaded Prism (only when code is present) and MathJax (only when `$`
-  / `\(` is detected)
-- `@media print` hides nav, footer, TOC, copy/fold buttons; expands folded
-  code; forces black-on-white
-
 ## Project structure
 
 ```
 src/
-├── main.go              entry — dispatches Run() vs Export()
+├── main.go              entry — embeds tzdata, dispatches Run() vs Export()
 ├── config/              TOML loader, flag parser (-config / -export)
-├── article/             Meta + Article + Articles sort, ParseFile / NewArticle
+├── article/             Meta + Article + Articles sort, ParseFile / NormalizeFrontMatter
 └── server/
-    ├── server.go        HTTP routing + Run loop + handlers
+    ├── server.go        HTTP routing + graceful Shutdown loop + handlers
     ├── render.go        goldmark + wikilink preprocessor + articleView wrapper
-    ├── feed.go          atom + sitemap + robots
-    ├── export.go        static export, withoutPrivate filter
+    ├── feed.go          atom (capped + timezone) + sitemap + robots
+    ├── export.go        static export, withoutPrivate filter, multi-theme export
+    ├── theme.go         theme discovery + static switcher
     ├── auth.go          HTTP Basic auth helper
-    ├── views.go         atomic view counter + JSON persistence
     ├── snippets.go      gist-style POST + GET handlers
     ├── watermark.go     image overlay + on-disk cache
     └── backup.go        periodic tar.gz worker + rotation
 
-src/blog/                BlogST, WikiIndex, Reload, fsnotify watcher
-themes/simple/           default theme
+src/blog/                BlogST, WikiIndex, FolderHidden, Reload, fsnotify watcher
+cmd/frontmatter/         batch metadata normalization CLI
+themes/                  minimal, sepia, ocean, letter, press, tufte
 conf/config.toml         sample config
-script/export.sh         legacy curl-based export (kept for reference;
-                         the Go subcommand is the supported path)
-dockerfile               container build (substitutes ${YOUR_*} placeholders)
-.github/workflows/       CI: pushes a multi-arch image on master
+dockerfile               multi-stage Go 1.25 → Alpine container build
+.github/workflows/       ci.yml (test/vet/build) & build_docker.yml
 ```
 
 ## Architecture notes
@@ -375,8 +325,8 @@ Bootstrap order is driven by Go's package init chain:
 2. `blog.init` constructs `blog.Blog` and calls `Reload()` once; in serve
    mode it also starts the fsnotify watcher (skipped under `go test` and
    for export mode).
-3. `server.Run()` (server mode) loads TLS, builds the mux, and blocks on
-   `gracehttp.Serve`.
+3. `server.Run()` (server mode) loads TLS, builds the mux, listens on HTTP/HTTPS,
+   and shuts down gracefully via `http.Server.Shutdown` on `SIGINT`/`SIGTERM`.
 
 Reads from `BlogST` go through accessor methods that hold an `RWMutex`;
 `Reload()` swaps the entire `articles`/`byTag`/`wiki` triple under a write
@@ -389,8 +339,7 @@ automatically when the underlying file changes.
 
 ## License
 
-MIT (see `LICENSE` once added; the upstream repo doesn't currently ship one
-but contributions are welcome under MIT).
+MIT (see [LICENSE](./LICENSE)).
 
 ## Publishing contract
 

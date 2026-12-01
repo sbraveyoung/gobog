@@ -5,11 +5,26 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{if .Tag}}#{{.Tag}} · {{end}}{{.Site.Title}}</title>
 <meta name="description" content="{{.Site.Description}}">
+<link rel="icon" href="/css/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/atom+xml" href="/atom.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+SC:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Noto+Serif+SC:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="/css/theme.css">
+<link rel="stylesheet" href="/_pagefind/pagefind-ui.css">
+<script>
+(function () {
+  var saved = localStorage.getItem("gobog-theme");
+  var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  if (saved === "dark" || (saved === null && prefersDark)) {
+    document.documentElement.setAttribute("data-theme", "dark");
+  } else if (saved === "light") {
+    document.documentElement.setAttribute("data-theme", "light");
+  }
+  var lang = localStorage.getItem("gobog-lang");
+  if (lang) document.documentElement.setAttribute("lang", lang);
+})();
+</script>
 </head>
 <body>
 
@@ -24,6 +39,9 @@
     <a href="/archive">archive</a>
     {{range .Site.Pages}}<a href="{{.URL}}">{{if eq .URL "/about"}}about{{else}}{{.Title}}{{end}}</a>{{end}}
     <a href="/atom.xml">atom</a>
+    <button class="theme-toggle icon-btn" type="button" aria-label="theme">
+      <span class="theme-icon-light">☀</span><span class="theme-icon-dark">☾</span>
+    </button>
   </nav>
 </header>
 
@@ -37,8 +55,9 @@
         <div class="kicker">section</div>
         <h1 class="page-title">{{.Group}}</h1>
       {{else}}
-        <h1 class="page-title">On reading, <em>writing,</em><br>and the network in between.</h1>
+        <h1 class="page-title">{{.Site.Title}}</h1>
         <p class="lede">{{.Site.Description}}</p>
+        <div id="site-search" class="hero-search" data-pagefind-ignore></div>
       {{end}}
 
       {{range $i, $a := .Articles}}
@@ -54,7 +73,7 @@
         </h2>
         {{if $a.Summary}}<p class="entry-summary">{{$a.Summary}}</p>{{end}}
         <div class="entry-meta">
-          {{$a.ReadingTimeMin}} min · {{$a.WordCount}} words{{if $a.ViewCount}} · {{$a.ViewCount}} reads{{end}}
+          {{$a.ReadingTimeMin}} min · {{$a.WordCount}} words
         </div>
       </article>
       {{end}}
@@ -62,8 +81,8 @@
 
     <aside class="side-col">
       <div class="side-block">
-        <div class="side-head">marginalia</div>
-        <p>This notebook follows Edward Tufte's <em>side-note</em> convention. Footnotes and marginalia float into this column instead of the bottom of the page.</p>
+        <div class="side-head">notebook</div>
+        <p>{{if .Site.Subtitle}}{{.Site.Subtitle}}{{else}}{{.Site.Description}}{{end}}</p>
       </div>
       <div class="side-block">
         <div class="side-head">tags, by weight</div>
@@ -73,7 +92,7 @@
       </div>
       <div class="side-block">
         <div class="side-head">colophon</div>
-        <p>set in <em>IBM Plex Serif</em>. built with <a href="https://github.com/sbraveyoung/gobog">gobog</a>.</p>
+        <p>built with <a href="https://github.com/sbraveyoung/gobog">gobog</a>.</p>
       </div>
     </aside>
   </div>
@@ -83,6 +102,23 @@
   <span>© {{.Year}} {{.Site.Author}}.</span>
   <span><a href="/atom.xml">atom feed</a> · <a href="/sitemap.xml">sitemap</a></span>
 </footer>
+<script src="/js/site.js" defer></script>
 <script src="/__theme-switcher.js" defer></script>
+{{if and (not .Tag) (not .Group)}}
+<script src="/_pagefind/pagefind-ui.js" onload="
+  if (typeof PagefindUI === 'undefined') return;
+  new PagefindUI({
+    element: '#site-search',
+    showSubResults: true,
+    showImages: false,
+    pageSize: 6,
+    translations: {
+      placeholder: '搜索文章…',
+      zero_results: '没找到 &quot;[SEARCH_TERM]&quot; 相关的内容',
+      load_more: '加载更多',
+    },
+  });
+"></script>
+{{end}}
 </body>
 </html>

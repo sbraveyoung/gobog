@@ -3,55 +3,73 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{.Title}} · {{.Site.Title}}</title>
-<meta name="description" content="{{.Summary}}">
-<meta property="og:title" content="{{.Title}}">
-<meta property="og:description" content="{{.Summary}}">
+<title>{{html .Title}} · {{html .Site.Title}}</title>
+<meta name="description" content="{{html .Summary}}">
+<meta property="og:title" content="{{html .Title}}">
+<meta property="og:description" content="{{html .Summary}}">
 <meta property="og:type" content="article">
-{{if .CoverURL}}<meta property="og:image" content="{{.CoverURL}}">{{end}}
-<link rel="canonical" href="{{.Canonical}}">
+{{if .CoverURL}}<meta property="og:image" content="{{html .CoverURL}}">{{end}}
+<link rel="canonical" href="{{html .Canonical}}">
+<link rel="icon" href="/css/favicon.svg" type="image/svg+xml">
+<link rel="alternate" type="application/atom+xml" href="/atom.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Inter:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400;1,6..72,500&family=Inter:wght@400;500;600;700&family=Noto+Serif+SC:wght@400;500;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="/css/theme.css">
+<script>
+(function () {
+  var saved = localStorage.getItem("gobog-theme");
+  var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  if (saved === "dark" || (saved === null && prefersDark)) {
+    document.documentElement.setAttribute("data-theme", "dark");
+  } else if (saved === "light") {
+    document.documentElement.setAttribute("data-theme", "light");
+  }
+  var lang = localStorage.getItem("gobog-lang");
+  if (lang) document.documentElement.setAttribute("lang", lang);
+})();
+</script>
 </head>
 <body class="post-page">
 
+<div class="reading-progress" aria-hidden="true"><div class="reading-progress-bar"></div></div>
+
 <header class="mast">
   <div class="mast-strip">
-    <span>vol. {{.CreateTime.Format "2006"}}{{range .Tags}} · {{.}}{{end}}</span>
+    <span>vol. {{.CreateTime.Format "2006"}}{{range .Tags}} · {{html .}}{{end}}</span>
     <span>{{.CreateTime.Format "Monday, January 2, 2006"}}</span>
-    <span>{{.Site.Domain}}</span>
+    <span>{{html .Site.Domain}}</span>
   </div>
   <div class="mast-name compact">
-    <h1 class="title-mark small"><a href="/">{{.Site.Title}}</a></h1>
+    <h1 class="title-mark small"><a href="/">{{html .Site.Title}}</a></h1>
     <nav class="mast-nav">
       <a href="/">Front</a>
       <a href="/tag/">Tags</a>
       <a href="/archive">Archive</a>
-      {{range .Site.Pages}}<a href="{{.URL}}">{{if eq .URL "/about"}}About{{else}}{{.Title}}{{end}}</a>{{end}}
+      {{range .Site.Pages}}<a href="{{html .URL}}">{{if eq .URL "/about"}}About{{else}}{{html .Title}}{{end}}</a>{{end}}
       <a href="/atom.xml">RSS</a>
+      <button class="theme-toggle icon-btn" type="button" aria-label="theme">
+        <span class="theme-icon-light">☀</span><span class="theme-icon-dark">☾</span>
+      </button>
     </nav>
   </div>
 </header>
 
 <article class="press-article" data-pagefind-body>
   <header class="press-article-head">
-    <div class="kicker accent">essay{{range .Tags}} · {{.}}{{end}} · {{.CreateTime.Format "January 2, 2006"}}</div>
-    <h1 class="press-article-title">
-      {{.Title}}
-    </h1>
+    <div class="kicker accent">essay{{range .Tags}} · {{html .}}{{end}} · {{.CreateTime.Format "January 2, 2006"}}</div>
+    <h1 class="press-article-title">{{html .Title}}</h1>
     <div class="press-rule"></div>
-    {{if .Summary}}<p class="press-article-lede"><em>{{.Summary}}</em></p>{{end}}
+    {{if .Summary}}<p class="press-article-lede"><em>{{html .Summary}}</em></p>{{end}}
     <div class="press-article-byline">
-      ── by {{.Site.Author}} · {{.ReadingTimeMin}} min read{{if .ViewCount}} · {{.ViewCount}} reads{{end}}{{if .AI}} · 🤖 {{.AILabel}}{{end}} ──
+      ── by {{html .Site.Author}} · {{.ReadingTimeMin}} min read{{if .AI}} · 🤖 {{html .AILabel}}{{end}} ──
     </div>
   </header>
 
   {{if .CoverURL}}
   <figure class="press-cover">
-    <img src="{{.CoverURL}}" alt="{{.Title}}">
-    <figcaption>cover · {{.Title}}</figcaption>
+    <img src="{{html .CoverURL}}" alt="{{html .Title}}">
+    <figcaption>cover · {{html .Title}}</figcaption>
   </figure>
   {{end}}
 
@@ -63,17 +81,52 @@
     <div class="press-rule"></div>
     <div class="kicker accent">cited under</div>
     <div class="press-foot-tags">
-      {{range .Tags}}<a href="/tag/{{.}}">#{{.}}</a>{{end}}
+      {{range .Tags}}<a href="/tag/{{html .}}">#{{html .}}</a>{{end}}
     </div>
     <p class="press-back">← <a href="/">back to front page</a></p>
   </footer>
 </article>
 
+<button class="toc-toggle" type="button" aria-controls="post-toc" aria-expanded="false" aria-label="Open table of contents" hidden>
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <path d="M4 6h16M4 12h16M4 18h10"/>
+  </svg>
+</button>
+<aside class="post-toc" id="post-toc" hidden aria-label="Table of contents">
+  <header class="post-toc-head">
+    <h2>目录 · Contents</h2>
+    <button class="toc-close" type="button" aria-label="Close">✕</button>
+  </header>
+  <ol class="post-toc-list"></ol>
+</aside>
+<div class="toc-backdrop" hidden></div>
+
+{{ if .Site.Comments.Enabled }}
+<section class="post-comments">
+  <h2 class="post-comments-title">评论 · Comments</h2>
+  <script src="https://giscus.app/client.js"
+    data-repo="{{ html .Site.Comments.Repo }}"
+    data-repo-id="{{ html .Site.Comments.RepoID }}"
+    data-category="{{ html .Site.Comments.Category }}"
+    data-category-id="{{ html .Site.Comments.CategoryID }}"
+    data-mapping="{{ html .Site.Comments.Mapping }}"
+    data-strict="0"
+    data-reactions-enabled="{{ html .Site.Comments.ReactionsEnabled }}"
+    data-emit-metadata="0"
+    data-input-position="{{ html .Site.Comments.InputPosition }}"
+    data-theme="preferred_color_scheme"
+    data-lang="zh-CN"
+    crossorigin="anonymous"
+    async></script>
+</section>
+{{ end }}
+
 <footer class="press-foot">
   <span>colophon · set in DM Serif Display & Newsreader</span>
   <span>built with <a href="https://github.com/sbraveyoung/gobog">gobog</a></span>
-  <span>© {{.CreateTime.Format "2006"}} {{.Site.Author}}</span>
+  <span>© {{.CreateTime.Format "2006"}} {{html .Site.Author}}</span>
 </footer>
+<script src="/js/site.js" defer></script>
 <script src="/__theme-switcher.js" defer></script>
 </body>
 </html>

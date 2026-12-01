@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -12,7 +13,6 @@ import (
 	"time"
 
 	"github.com/sbraveyoung/gobog/src/config"
-	"github.com/astaxie/beego/logs"
 )
 
 // startBackupWorker spawns a goroutine that periodically tar.gz-zips
@@ -24,17 +24,17 @@ func startBackupWorker(stop <-chan struct{}) {
 	}
 	interval := backupInterval()
 	if interval <= 0 {
-		logs.Warn("backup: invalid interval, disabling")
+		slog.Warn("backup: invalid interval, disabling")
 		return
 	}
 	source := config.C.Blog.Source
 	if source == "" {
-		logs.Warn("backup: [blog].source is empty, disabling")
+		slog.Warn("backup: [blog].source is empty, disabling")
 		return
 	}
 	dir := backupDir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		logs.Warn("backup: mkdir:", err)
+		slog.Warn("backup: mkdir", "err", err)
 		return
 	}
 
@@ -44,7 +44,7 @@ func startBackupWorker(stop <-chan struct{}) {
 		// Run an initial backup so the operator gets immediate feedback that
 		// the worker is alive.
 		if err := runBackup(source, dir); err != nil {
-			logs.Warn("backup (initial):", err)
+			slog.Warn("backup (initial)", "err", err)
 		} else {
 			rotateBackups(dir, config.C.Backup.Keep)
 		}
@@ -52,7 +52,7 @@ func startBackupWorker(stop <-chan struct{}) {
 			select {
 			case <-t.C:
 				if err := runBackup(source, dir); err != nil {
-					logs.Warn("backup:", err)
+					slog.Warn("backup", "err", err)
 					continue
 				}
 				rotateBackups(dir, config.C.Backup.Keep)
@@ -106,7 +106,7 @@ func runBackup(source, dir string) error {
 	if err := os.Rename(partial, out); err != nil {
 		return err
 	}
-	logs.Info("backup wrote:", out)
+	slog.Info("backup wrote", "path", out)
 	return nil
 }
 
@@ -209,4 +209,3 @@ func backupOnce(source, dir string, keep int) error {
 	rotateBackups(dir, keep)
 	return nil
 }
-

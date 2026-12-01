@@ -222,11 +222,11 @@ func titlesOf(a Articles) []string {
 
 func TestVisibilityFlags(t *testing.T) {
 	cases := []struct {
-		raw                       string
-		draft, hidden, priv, pin  bool
-		setter                    func(*Article, string)
-		check                     func(*Article) bool
-		name                      string
+		raw                      string
+		draft, hidden, priv, pin bool
+		setter                   func(*Article, string)
+		check                    func(*Article) bool
+		name                     string
 	}{
 		{"true", true, false, false, false, func(a *Article, v string) { a.Draft = v }, (*Article).IsDraft, "draft=true"},
 		{"True", true, false, false, false, func(a *Article, v string) { a.Draft = v }, (*Article).IsDraft, "draft=True"},
@@ -363,7 +363,7 @@ func TestSlugify(t *testing.T) {
 		{"A_B C.d", "a-b-c-d"},
 		{"  spaces  ", "spaces"},
 		{"--leading-and-trailing--", "leading-and-trailing"},
-		{"中文", ""},               // CJK gets dropped
+		{"中文", ""}, // CJK gets dropped
 		{"中文 mixed 123", "mixed-123"},
 		{"!@#$%", ""},
 	}

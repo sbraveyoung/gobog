@@ -4,7 +4,7 @@
 
 ## 项目概览
 
-`gobog` 是一个用 Go 编写、只面向 Markdown 的小型博客（模块路径 `github.com/sbraveyoung/gobog`，Go 1.16）。它的设计目标是消费一个 Obsidian 风格的目录（通常是某个 Obsidian 仓库的子目录 —— 把 `[blog].source` 指向例如 `Vault/Blog/`），并以下列两种模式之一运行：
+`gobog` 是一个用 Go 编写、只面向 Markdown 的小型博客（模块路径 `github.com/sbraveyoung/gobog`，Go 1.25+）。它的设计目标是消费一个 Obsidian 风格的目录（通常是某个 Obsidian 仓库的子目录 —— 把 `[blog].source` 指向例如 `Vault/Blog/`），并以下列两种模式之一运行：
 
 - **服务模式**（默认）：启动两个 `http.Server`（HTTP + HTTPS），在启动时扫描一次 `[blog].source`，用 `fsnotify` 递归监听目录，使用 `[blog].theme` 的模板按需渲染页面。Wikilinks 与图片嵌入通过扫描时构建的内存索引解析。
 - **静态导出模式**（`-export <dir>`）：把整个站点渲染到 `<dir>` 目录后退出。输出与 gobog 的 HTTP 路由一一对应，可直接投递到 GitHub Pages。
@@ -14,12 +14,12 @@
 ## 常用命令
 
 ```bash
-make build                                  # 清理后执行: go build -o gobog src/main.go
+make build                                  # 清理后执行: go build -o gobog ./src
 make release                                # 构建后，把 gobog + conf/ + themes/ 整理到 release/
-make start / make stop / make restart       # 守护进程化 / 终止 / 终止后再启动
-go test ./src/...                           # 运行单元测试 (article, server)
-go test -race ./src/...                     # 带 race detector 运行
-go run src/main.go -config conf/config.toml # 默认参数
+make start / make stop / make restart       # 守护进程化 / 终止（通过 gobog.pid） / 终止后再启动
+go test ./...                               # 运行单元测试
+go test -race ./...                         # 带 race detector 运行（含 cmd/frontmatter 与 src/...）
+go run ./src -config conf/config.toml       # 默认参数
 ./gobog -config conf/config.toml -export ./dist  # 静态导出
 ```
 
@@ -31,7 +31,7 @@ init 串联式启动链条仍在，但长驻 serve 现在是显式启动的：
 
 1. `src/config.init()` —— 解析 `-config` 与 `-export`，把 TOML 反序列化到 `config.C`。通过 `.test` 后缀检测测试二进制并跳过文件 I/O，避免单元测试与 `flag` 包打架。
 2. `src/blog.init()` —— 构造 `blog.Blog`，调用 `Blog.Reload()` 扫描一次 `[blog].source`，随后（仅在 serve 模式下）启动递归的 `fsnotify` 监听器，对每次 `.md` 改动以 300ms 的防抖再次 `Reload`。`BlogST` 用 `sync.RWMutex` 守护 `articles`、`byTag` 和 `wiki`；读操作走 `Articles`/`Groups`/`AllPosts`/`PostsByTag`/`Tags`/`FindByURL`/`Wiki`。`Reload` 始终递归遍历任意深度的 `<source>`；每个 `.md` 是一篇文章，每个子目录是一个分组。`<source>/about/` 是特例 —— 其中第一篇笔记会成为 `/about`。隐藏目录（`.obsidian/`、`.git/`）以及 `[blog].exclude_dirs` 中位于顶层的目录会被跳过。URL 生成由 `[blog].layout` 控制：`"vault"`（默认）使用 slug 化的路径；`"legacy"` 使用 gobog 原有的 `/post/<crc32(parent)>/<crc32(body)>` 方案。**缺失的 front-matter（id / url / title / create_time）会在扫描第一次见到笔记时自动补齐，并写回源 `.md` 文件**（这是 gobog 原版的产品设计），从而保证即便文件后续被移动或重命名，URL 也保持稳定。
-3. `src/main.go` —— 根据 `config.ExportDir` 分支：为空 → `server.Run()`（通过 `gracehttp.Serve` 阻塞）；非空 → `server.Export(...)` 后退出。
+3. `src/main.go` —— 内嵌 `time/tzdata`，根据 `config.ExportDir` 分支：为空 → `server.Run()`（通过 `http.Server.Shutdown` 在 `SIGINT`/`SIGTERM` 时优雅退出）；非空 → `server.Export(...)` 后退出。日志使用标准库 `log/slog`。
 
 ### 请求处理（`src/server/server.go`）
 
@@ -59,7 +59,7 @@ init 串联式启动链条仍在，但长驻 serve 现在是显式启动的：
 
 `mdRenderer` 是一个包级 `goldmark.Markdown`，启用了 `extension.GFM`、`html.WithXHTML()`、`html.WithUnsafe()`（文章模板使用 `text/template` 而非 `html/template`，所以正文中的原始 HTML 被允许）。
 
-`renderArticleHTML` 是唯一调用 `goldmark.Convert` 的地方。在交给 goldmark 之前，源字节会先经过 `expandWikilinks`，依据 `blog.Blog.Wiki()` 重写 Obsidian 语法：
+`renderArticleHTML` 是唯一调用 `goldmark.Convert` 的地方。它只渲染文章正文（各主题的 `post.html` 统一负责渲染 `<h1 ...>{{ html .Title }}</h1>`）。在交给 goldmark 之前，源字节会先经过 `expandWikilinks`，依据 `blog.Blog.Wiki()` 重写 Obsidian 语法：
 
 - `[[Note Title]]` → `[Note Title](/post/...)`
 - `[[Note Title|display text]]` → `[display text](/post/...)`
@@ -127,7 +127,7 @@ outDir/
 └── image/<rel-path>                  （`<source>` 中所有非 .md 文件，保留原结构）
 ```
 
-`exportPosts` 是递归的，因此 vault 中嵌套 3 层及以上的目录在输出里都会得到对应的目录 + 落地页。资源拷贝同时覆盖旧版的 `<source>/image/` 和 vault 中任意路径的附件（后者从 `<source>` 起步遍历，复制到 `<outDir>/image/<rel-path>`，这与渲染器写出的 URL 一致）。
+`exportPosts` 是递归的，因此 vault 中嵌套 3 层及以上的目录在输出里都会得到对应的目录 + 落地页。资源拷贝只包含公开页面实际引用的附件，并复制到根目录 `/image/<rel-path>`；非默认主题在 `/__themes/<name>/` 下直接共享根 `/image/`，不再重复拷贝。
 
 `urlToFile(outDir, url)` 是 URL → 文件系统路径的规范映射（由 `export_test.go` 覆盖）。旧脚本 `script/export.sh` 仅作参考；目前受支持的是 Go 子命令：它无需启动 server，遵循 `include_drafts`，并写入 SEO 相邻产物（`atom.xml`、`sitemap.xml`、`robots.txt`）。
 
@@ -135,15 +135,14 @@ outDir/
 
 `conf/config.toml` 实际生效的 key：
 
-- `[blog]`：`domain`、`title`、`subtitle`、`description`、`author`、`theme`、`source`、`cname`、`include_drafts`、`include_hidden`、`layout`（`vault`（默认）/ `legacy` —— 只控制 URL 生成；扫描器始终是递归的）、`exclude_dirs`（顶层要跳过的 vault 目录，大小写不敏感）。
+- `[blog]`：`domain`、`title`、`subtitle`、`description`、`author`、`theme`、`source`、`cname`、`include_drafts`、`include_hidden`、`timezone`（可选 IANA 时区）、`feed_limit`（Atom 条目上限，默认 `50`）、`layout`（`vault`（默认）/ `legacy` —— 只控制 URL 生成；扫描器始终是递归的）、`exclude_dirs`（顶层要跳过的 vault 目录，大小写不敏感）。
 - `[http]`：`addr`、`addrs`、`cert`、`key`、`redirect_tls`。证书/密钥文件缺失 **不会** 阻塞启动 —— server 会打一条 warning 并只服务 HTTP。如果 TLS 没能真正加载，`redirect_tls=true` 也会被卸除，避免把用户重定向到根本不存在的监听器。
 - `[auth]`：`username`、`password_hash`（明文密码的 sha256 hex，可通过 `printf 'pw' | sha256sum` 生成）、`realm`。两者任一为空时，所有受 auth 保护的接口返回 503（这样私密文章和 snippet 的 POST 接口都是 fail-closed 的）。
-- `[data]`：`dir` —— server 存放可变状态的目录（`views.json`、`snippets/`、`wm-cache/`、`backups/`）。默认 `./gobog-data`。静态导出会忽略该项。
+- `[data]`：`dir` —— server 存放可变状态的目录（`snippets/`、`wm-cache/`、`backups/`）。默认 `./gobog-data`。静态导出会忽略该项。
 - `[image]`：`watermark_text`（非空即开启水印），`watermark_position`（`top-left` / `top-right` / `bottom-left` / `bottom-right`（默认）/ `center`）。缓存放在 `<data>/wm-cache/`。
 - `[backup]`：`enabled`、`interval`（Go duration，如 `1h`、`24h`；默认 `1h`）、`dir`（默认 `<data>/backups`）、`keep`（轮转数；默认 `7`）。worker 在启动时执行一次，然后按 ticker 触发，写出 `gobog-<utc-timestamp>.tar.gz`，按文件名做轮转（时间戳按字典序排序）。
-- `[log]`：直通给 beego 的 logger（目前未接线）。
 
-Dockerfile 在构建时用 `sed` 替换 `${YOUR_CERT_PATH}`、`${YOUR_SOURCE_PATH}` 与 `${IMAGE_PATH}` 占位符 —— 如果重命名了这些占位符，要在 `conf/config.toml`、`script/export.sh` 与 `dockerfile` 之间保持一致。
+`dockerfile` 采用多阶段构建（`golang:1.25-alpine` → `alpine:3.21`），运行 `/app/gobog -config conf/config.toml`。
 
 博客内容目录（`[blog].source`）遵循固定的三级目录约定：
 
@@ -155,19 +154,13 @@ Dockerfile 在构建时用 `sed` 替换 `${YOUR_CERT_PATH}`、`${YOUR_SOURCE_PAT
 
 ## 测试
 
-单元测试与各包并排放置：
+单元测试与各包并排放置（均使用标准 `testing` + `httptest`，不引入额外测试框架）：
 
-- `src/article/article_test.go` —— front-matter 解析、原地重写的稳定性、tag 拆分、CJK + ASCII 字数统计、排序规则（分组优先，置顶其次，然后日期倒序）、摘要抽取、可见性四件套（draft/hidden/private/pin），以及懒加载的 HTML 缓存。
-- `src/blog/blog_test.go` —— 针对 Obsidian 风格 fixture（vault 布局、三层嵌套、跳过 `.obsidian`、按 basename 建索引）以及 legacy 布局 fixture 的 Reload 测试。
-- `src/server/render_test.go` —— `expandWikilinks` 覆盖 wikilinks、显示文本、片段、路径式目标、缺失笔记、带与不带 alt 的图片嵌入、未解析图片。
-- `src/server/auth_test.go` —— `requireAuth` 的决策矩阵：缺配置（503）、缺凭证（401 + WWW-Authenticate）、用户名错、密码错、合法凭证（200），以及 `hashPassword` 的确定性与长度。
-- `src/server/views_test.go` —— 计数器自增、通过临时文件 rename 的持久化往返、干净状态下幂等的 flush、`-race` 下的并发自增。
-- `src/server/snippets_test.go` —— 未鉴权 POST（401）、鉴权后 POST（200 + JSON）、GET 往返、坏 id 404、坏 id 拒绝 `..`/空格、空路径 GET 返回表单。
-- `src/server/export_test.go` —— `urlToFile` 映射、`withoutPrivate` 的递归过滤（同时丢弃私密叶子与过滤后空掉的分组，确保导出树不会指向 404）。
-- `src/server/safefs_test.go` —— `safeServeFile` 拒绝 `/image/../../etc/passwd` 风格的路径穿越。
-- `src/server/watermark_test.go` —— 文本为空时关闭、对不支持的格式（SVG / GIF）跳过、正确的 PNG 往返、命中磁盘缓存时返回完全相同的字节、每个位置常量都能产出有效图像。
-- `src/server/backup_test.go` —— `writeArchive` 跳过顶层的 `.obsidian` / `.git`、`rotateBackups` 保留最新 N 份（`keep <= 0` 时是 no-op）、`backupOnce` 往返、`archiveName` 使用 UTC。
+- `src/article/` —— front-matter 解析、原地重写与 `NormalizeFrontMatter`、tag 拆分、CJK + ASCII 字数统计、排序规则、摘要抽取、可见性开关，以及惰性 HTML 缓存。
+- `src/blog/` —— vault 三层嵌套扫描、`_folder.md` 目录否决、跳过 `.obsidian`、按 basename 建索引、legacy 布局、路由与 tag 安全性校验。
+- `src/server/` —— wikilink 展开、`urlToFile`、`withoutPrivate`、`safeServeFile`、`requireAuth`、snippet POST/GET/auth、水印缓存、tar 备份与轮转、cover URL、`findArticle`、TLS 降级、Atom 上限/时区与 sitemap 转义、XSS 转义、6 套主题完整导出（`minimal`/`sepia`/`ocean`/`letter`/`press`/`tufte`）。
+- `cmd/frontmatter/` —— dry-run、库外备份应用、幂等重复运行、非法 YAML 中止。
 
 测试二进制通过 `os.Args[0]` 是否以 `.test` 结尾来识别自己，进而短路 `config.init()`（不解析 flag，不读 TOML）与 `blog.init()`（不扫盘，不挂 fsnotify）。需要状态的测试应直接设置 `config.C` 并调用 `blog.Blog.SetForTesting`。
 
-请带 race detector 运行 —— `views.go` 在 `sync.Map` 上使用无锁的 atomics，post handler / 阅读计数 / wiki index 在生产里都被并发使用。`go test -race ./src/...` 是受支持的把关命令。
+请带 race detector 运行 —— post handler / wiki index 在生产里都被并发使用。`go test -race ./...` 与 `go vet ./...` 是受支持的把关命令。

@@ -7,7 +7,7 @@ clean:
 	rm -rf release
 
 build: clean
-	go build -o gobog src/main.go
+	go build -o gobog ./src
 
 release: build
 	mkdir -p release/bin
@@ -15,9 +15,9 @@ release: build
 	mv gobog release/bin
 
 start:
-	nohup ./gobog >debug.log 2>&1 &
+	nohup ./gobog >debug.log 2>&1 & echo $$! > gobog.pid
 
 stop:
-	kill -9 `ps aux | grep gobog | grep -v "grep" | awk '{print $$2}'`
+	@if [ -f gobog.pid ]; then kill $$(cat gobog.pid) && rm -f gobog.pid; fi
 
 restart: stop start

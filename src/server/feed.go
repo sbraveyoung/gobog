@@ -3,7 +3,10 @@ package server
 import (
 	"encoding/xml"
 	"fmt"
+	"log/slog"
 	"net/http"
+	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -11,6 +14,8 @@ import (
 	"github.com/sbraveyoung/gobog/src/blog"
 	"github.com/sbraveyoung/gobog/src/config"
 )
+
+const defaultFeedLimit = 50
 
 type atomFeed struct {
 	XMLName xml.Name    `xml:"feed"`
@@ -54,6 +59,29 @@ type atomCat struct {
 	Term string `xml:"term,attr"`
 }
 
+func blogLocation() *time.Location {
+	tz := strings.TrimSpace(config.C.Blog.Timezone)
+	if tz == "" {
+		return time.UTC
+	}
+	loc, err := time.LoadLocation(tz)
+	if err != nil {
+		slog.Warn("invalid blog timezone, falling back to UTC", "timezone", tz, "err", err)
+		return time.UTC
+	}
+	return loc
+}
+
+func parseBlogTime(value string, loc *time.Location) (time.Time, bool) {
+	if value == "" {
+		return time.Time{}, false
+	}
+	if parsed, err := time.ParseInLocation(articlepkg.TIME_LAYOUT, value, loc); err == nil {
+		return parsed, true
+	}
+	return time.Time{}, false
+}
+
 func atomHandler(w http.ResponseWriter, r *http.Request) {
 	feed := buildAtomFeed()
 	w.Header().Set("Content-Type", "application/atom+xml; charset=utf-8")
@@ -66,8 +94,9 @@ func atomHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func articleUpdatedTime(a *articlepkg.Article) time.Time {
+	loc := blogLocation()
 	for _, value := range []string{a.UpdatedTime, a.CreateTime} {
-		if parsed, err := time.Parse(articlepkg.TIME_LAYOUT, value); err == nil {
+		if parsed, ok := parseBlogTime(value, loc); ok {
 			return parsed
 		}
 	}
@@ -75,18 +104,61 @@ func articleUpdatedTime(a *articlepkg.Article) time.Time {
 }
 
 func buildAtomFeed() atomFeed {
+	loc := blogLocation()
 	domain := strings.TrimRight(config.C.Blog.Domain, "/")
-	posts := blog.Blog.AllPosts()
-	updated := blog.Blog.LatestUpdate()
-	if updated.IsZero() {
-		updated = time.Now()
+
+	type postRecord struct {
+		article *articlepkg.Article
+		updated time.Time
+		created time.Time
+	}
+	var records []postRecord
+	for _, a := range blog.Blog.AllPosts() {
+		if a.IsPrivate() {
+			// Private articles never reach the feed — subscribers shouldn't
+			// see titles + summaries that the site itself hides behind
+			// auth.
+			continue
+		}
+		created, ok := parseBlogTime(a.CreateTime, loc)
+		if !ok {
+			created = time.Now().In(loc)
+		}
+		updated, ok := parseBlogTime(a.UpdatedTime, loc)
+		if !ok {
+			updated = created
+		}
+		records = append(records, postRecord{article: a, updated: updated, created: created})
+	}
+
+	sort.SliceStable(records, func(i, j int) bool {
+		if !records[i].updated.Equal(records[j].updated) {
+			return records[i].updated.After(records[j].updated)
+		}
+		if !records[i].created.Equal(records[j].created) {
+			return records[i].created.After(records[j].created)
+		}
+		return records[i].article.URL < records[j].article.URL
+	})
+
+	limit := config.C.Blog.FeedLimit
+	if limit <= 0 {
+		limit = defaultFeedLimit
+	}
+	if len(records) > limit {
+		records = records[:limit]
+	}
+
+	feedUpdated := time.Now().In(loc)
+	if len(records) > 0 {
+		feedUpdated = records[0].updated
 	}
 
 	feed := atomFeed{
 		Xmlns:   "http://www.w3.org/2005/Atom",
 		Title:   config.C.Blog.Title,
 		ID:      domain + "/",
-		Updated: updated.UTC().Format(time.RFC3339),
+		Updated: feedUpdated.In(loc).Format(time.RFC3339),
 		Link: []atomLink{
 			{Rel: "alternate", Type: "text/html", Href: domain + "/"},
 			{Rel: "self", Type: "application/atom+xml", Href: domain + "/atom.xml"},
@@ -94,23 +166,14 @@ func buildAtomFeed() atomFeed {
 		Author: &atomAuthor{Name: config.C.Blog.Author},
 	}
 
-	for _, a := range posts {
-		if a.IsPrivate() {
-			// Private articles never reach the feed — subscribers shouldn't
-			// see titles + summaries that the site itself hides behind
-			// auth.
-			continue
-		}
-		t, err := time.Parse(articlepkg.TIME_LAYOUT, a.CreateTime)
-		if err != nil {
-			t = time.Now()
-		}
+	for _, rec := range records {
+		a := rec.article
 		entry := atomEntry{
 			Title:     a.Title,
 			Link:      atomLink{Rel: "alternate", Type: "text/html", Href: domain + a.URL},
 			ID:        domain + a.URL,
-			Updated:   articleUpdatedTime(a).UTC().Format(time.RFC3339),
-			Published: t.UTC().Format(time.RFC3339),
+			Updated:   rec.updated.In(loc).Format(time.RFC3339),
+			Published: rec.created.In(loc).Format(time.RFC3339),
 			Summary:   a.Summary,
 		}
 		if a.Author != "" {
@@ -147,6 +210,7 @@ func sitemapHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func buildSitemap() sitemapSet {
+	loc := blogLocation()
 	domain := strings.TrimRight(config.C.Blog.Domain, "/")
 	urls := []sitemapURL{{Loc: domain + "/"}}
 	all := append(blog.Blog.AllPosts(), blog.Blog.Articles(blog.BlogTypes["page"])...)
@@ -156,7 +220,7 @@ func buildSitemap() sitemapSet {
 		}
 		lastmod := ""
 		if updated := articleUpdatedTime(a); !updated.IsZero() {
-			lastmod = updated.UTC().Format("2006-01-02")
+			lastmod = updated.In(loc).Format("2006-01-02")
 		}
 		urls = append(urls, sitemapURL{Loc: domain + a.URL, LastMod: lastmod})
 	}
@@ -175,7 +239,7 @@ func buildSitemap() sitemapSet {
 	}
 	addGroups(withoutPrivate(blog.Blog.Groups()))
 	for _, t := range blog.Blog.Tags() {
-		urls = append(urls, sitemapURL{Loc: domain + "/tag/" + t})
+		urls = append(urls, sitemapURL{Loc: domain + "/tag/" + url.PathEscape(t)})
 	}
 	return sitemapSet{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9", URLs: urls}
 }

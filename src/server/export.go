@@ -8,6 +8,7 @@ import (
 	stdhtml "html"
 	"html/template"
 	"io"
+	"log/slog"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -16,7 +17,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/astaxie/beego/logs"
 	articlepkg "github.com/sbraveyoung/gobog/src/article"
 	"github.com/sbraveyoung/gobog/src/blog"
 	"github.com/sbraveyoung/gobog/src/config"
@@ -88,7 +88,7 @@ func Export(outDir string) error {
 		return err
 	}
 
-	logs.Info("export complete:", outDir)
+	slog.Info("export complete", "dir", outDir)
 	return nil
 }
 
@@ -155,14 +155,6 @@ func exportAllThemes(outDir string) error {
 				}
 			}
 		}
-		// Images are theme-independent — copy from the already-exported root
-		// tree so the prefixed <img src="/__themes/<name>/image/..."> resolves.
-		rootImage := filepath.Join(outDir, "image")
-		if fi, err := os.Stat(rootImage); err == nil && fi.IsDir() {
-			if err := copyTree(rootImage, filepath.Join(themeOut, "image")); err != nil {
-				return fmt.Errorf("copy images for theme %q: %w", name, err)
-			}
-		}
 
 		// Each theme subdir advertises its own manifest so the switcher
 		// renders "active" correctly even when JS detection lags.
@@ -199,11 +191,12 @@ func writeThemeManifest(path string, themes []string, defaultName, current strin
 // and fragments come along for the rewrite.
 var pathAttrRE = regexp.MustCompile(`(href|src|action)="(/[^"]*)"`)
 
-// pathsThatStayAtRoot — internal endpoints the rewrite must NOT relocate so
-// the static switcher and its manifest always resolve from the document root
-// regardless of which theme subtree the visitor is in.
+// pathsThatStayAtRoot — internal endpoints and theme-independent media that
+// the rewrite must NOT relocate so feeds, search, images, and the switcher
+// always resolve from the document root regardless of theme subtree.
 var pathsThatStayAtRoot = []string{
 	"/atom.xml", "/sitemap.xml", "/robots.txt", "/_pagefind/",
+	"/image/",
 	"/__themes/",
 	"/__themes.json",
 	"/__theme-switcher.js",
@@ -371,11 +364,9 @@ func withoutPrivate(list articlepkg.Articles) articlepkg.Articles {
 				// parent listing doesn't link to a 404.
 				continue
 			}
-		}
-		// Groups carry their filtered children into home/navigation templates.
-		// Avoid changing the shared in-memory tree used by HTTP mode.
-		if len(a.SubArticle) > 0 {
-			a = &articlepkg.Article{Meta: a.Meta, Source: a.Source, Content: a.Content, Parse: a.Parse, Tags: a.Tags, Summary: a.Summary, WordCount: a.WordCount, ReadingTimeMin: a.ReadingTimeMin, SubArticle: withoutPrivate(a.SubArticle)}
+			// Groups carry their filtered children into home/navigation templates.
+			// Avoid changing the shared in-memory tree used by HTTP mode.
+			a = &articlepkg.Article{Meta: a.Meta, Source: a.Source, Content: a.Content, Parse: a.Parse, Tags: a.Tags, Summary: a.Summary, WordCount: a.WordCount, ReadingTimeMin: a.ReadingTimeMin, SubArticle: subs}
 		}
 		out = append(out, a)
 	}

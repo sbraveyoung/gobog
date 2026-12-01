@@ -3,7 +3,6 @@ package config
 import (
 	"flag"
 	"fmt"
-	"io/ioutil"
 	"os"
 	"strings"
 
@@ -22,17 +21,6 @@ var (
 	// dependent packages can use this to skip filesystem-dependent init.
 	Testing bool
 )
-
-type LogConfig struct {
-	FileName string
-	Level    int
-	Maxlines int
-	Maxsize  int
-	Daily    bool
-	Maxdays  int
-	Color    bool
-	Perm     string
-}
 
 type HttpConfig struct {
 	Addr        string
@@ -61,6 +49,8 @@ type BlogConfig struct {
 	ExcludeDirs    []string `toml:"exclude_dirs"`
 	IncludeDrafts  bool     `toml:"include_drafts"`
 	IncludeHidden  bool     `toml:"include_hidden"`
+	Timezone       string   `toml:"timezone"`
+	FeedLimit      int      `toml:"feed_limit"`
 	GoogleAnalytic string   `toml:"google_analytic"`
 }
 
@@ -122,7 +112,6 @@ type CommentsConfig struct {
 type Config struct {
 	Blog     BlogConfig
 	Http     HttpConfig
-	Log      LogConfig
 	Auth     AuthConfig
 	Data     DataConfig
 	Image    ImageConfig
@@ -144,7 +133,7 @@ func init() {
 	flag.Parse()
 	ExportDir = strings.TrimSpace(*exportDir)
 
-	data, err := ioutil.ReadFile(*configPath)
+	data, err := os.ReadFile(*configPath)
 	if err != nil {
 		fmt.Println("open config file:", err)
 		os.Exit(1)
