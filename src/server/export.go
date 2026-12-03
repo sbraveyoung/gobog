@@ -470,7 +470,7 @@ func exportFeeds(outDir string) error {
 	}
 
 	domain := strings.TrimRight(config.C.Blog.Domain, "/")
-	robots := fmt.Sprintf("User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n", domain)
+	robots := fmt.Sprintf("User-agent: *\nAllow: /\nDisallow: /__themes/\n\nSitemap: %s/sitemap.xml\n", domain)
 	return writeFile(filepath.Join(outDir, "robots.txt"), []byte(robots))
 }
 
@@ -481,7 +481,7 @@ func exportNotFound(outDir string) error {
 }
 
 func executePostTemplate(a *articlepkg.Article, html string) ([]byte, error) {
-	t, err := parseTextTemplate(config.C.Blog.Theme + "/post.html")
+	t, err := parseHTMLTemplate(config.C.Blog.Theme + "/post.html")
 	if err != nil {
 		return nil, err
 	}
@@ -526,6 +526,30 @@ func copyAssets(outDir string) error {
 	// Copy only attachments referenced by rendered public pages. Draft/private
 	// images and stray non-Markdown notes must not become public static files.
 	referenced := map[string]bool{}
+	domain := strings.TrimRight(config.C.Blog.Domain, "/")
+	metaTagRE := regexp.MustCompile(`(?i)<meta\b[^>]*>`)
+	metaContentRE := regexp.MustCompile(`(?i)\bcontent="([^"]+)"`)
+	metaImgPropRE := regexp.MustCompile(`(?i)\b(?:property|name)="(?:og:image|twitter:image)"`)
+	recordImageRef := func(raw string) {
+		val := stdhtml.UnescapeString(raw)
+		if domain != "" && strings.HasPrefix(val, domain+"/") {
+			val = strings.TrimPrefix(val, domain)
+		}
+		u, err := url.Parse(val)
+		if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(u.Path, "/image/") {
+			return
+		}
+		rel := strings.TrimPrefix(u.Path, "/image/")
+		safe := rel != "" && pathpkg.Clean(rel) == rel && !strings.HasPrefix(rel, "/") && !strings.Contains(rel, "\\")
+		for _, part := range strings.Split(rel, "/") {
+			if strings.HasPrefix(part, ".") {
+				safe = false
+			}
+		}
+		if safe {
+			referenced[rel] = true
+		}
+	}
 	if err := filepath.Walk(outDir, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
@@ -537,20 +561,15 @@ func copyAssets(outDir string) error {
 		if err != nil {
 			return err
 		}
-		for _, m := range assetAttrRE.FindAllStringSubmatch(string(data), -1) {
-			u, err := url.Parse(stdhtml.UnescapeString(m[2]))
-			if err != nil || u.IsAbs() || u.Host != "" || !strings.HasPrefix(u.Path, "/image/") {
-				continue
-			}
-			rel := strings.TrimPrefix(u.Path, "/image/")
-			safe := rel != "" && pathpkg.Clean(rel) == rel && !strings.HasPrefix(rel, "/") && !strings.Contains(rel, "\\")
-			for _, part := range strings.Split(rel, "/") {
-				if strings.HasPrefix(part, ".") {
-					safe = false
+		htmlStr := string(data)
+		for _, m := range assetAttrRE.FindAllStringSubmatch(htmlStr, -1) {
+			recordImageRef(m[2])
+		}
+		for _, tag := range metaTagRE.FindAllString(htmlStr, -1) {
+			if metaImgPropRE.MatchString(tag) {
+				if cm := metaContentRE.FindStringSubmatch(tag); len(cm) > 1 {
+					recordImageRef(cm[1])
 				}
-			}
-			if safe {
-				referenced[rel] = true
 			}
 		}
 		return nil

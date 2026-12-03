@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{if .Tag}}#{{.Tag}} · {{end}}{{.Site.Title}}</title>
+<title>{{if .Tag}}#{{.Tag}} · {{else if .Group}}{{.Group}} · {{end}}{{.Site.Title}}</title>
 <meta name="description" content="{{.Site.Description}}">
 <link rel="icon" href="/css/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/atom+xml" href="/atom.xml">
@@ -34,9 +34,9 @@
     <div class="brand-sub">VOL. {{.Year}} · {{.Site.Subtitle}}</div>
   </div>
   <nav class="nav">
-    <a href="/" class="{{if not .Tag}}active{{end}}"><em>essays</em></a>
-    <a href="/tag/" class="{{if .Tag}}active{{end}}">tags</a>
-    <a href="/archive">archive</a>
+    <a href="/" class="{{if and (not .Tag) (not .Group)}}active{{end}}"><em>essays</em></a>
+    <a href="/tag/" class="{{if or .Tag (eq .Group "Tags")}}active{{end}}">tags</a>
+    <a href="/archive" class="{{if eq .Group "Archive"}}active{{end}}">archive</a>
     {{range .Site.Pages}}<a href="{{.URL}}">{{if eq .URL "/about"}}about{{else}}{{.Title}}{{end}}</a>{{end}}
     <a href="/atom.xml">atom</a>
     <button class="theme-toggle icon-btn" type="button" aria-label="theme">
@@ -60,6 +60,11 @@
         <div id="site-search" class="hero-search" data-pagefind-ignore></div>
       {{end}}
 
+      {{if eq .Group "Tags"}}
+      <p class="side-tags">
+        {{range .AllTags}}<a href="/tag/{{.Name}}">#{{.Name}}<sup>{{.Count}}</sup></a>{{end}}
+      </p>
+      {{else}}
       {{range $i, $a := .Articles}}
       <article class="entry">
         <div class="kicker">
@@ -71,11 +76,12 @@
           {{if $a.Pinned}}<sup class="pin">★</sup>{{end}}
           {{if $a.AI}}<sup class="ai">🤖 {{$a.AILabel}}</sup>{{end}}
         </h2>
-        {{if $a.Summary}}<p class="entry-summary">{{$a.Summary}}</p>{{end}}
+        {{if and $a.Summary (not $a.Private)}}<p class="entry-summary">{{$a.Summary}}</p>{{end}}
         <div class="entry-meta">
           {{$a.ReadingTimeMin}} min · {{$a.WordCount}} words
         </div>
       </article>
+      {{end}}
       {{end}}
     </section>
 

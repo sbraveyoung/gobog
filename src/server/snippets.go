@@ -141,7 +141,7 @@ func showSnippet(w http.ResponseWriter, r *http.Request, id string) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	t, err := parseTextTemplate(themeFor(r) + "/post.html")
+	t, err := parseHTMLTemplate(themeFor(r) + "/post.html")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

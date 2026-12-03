@@ -374,7 +374,7 @@ func loadGroupDir(dirPath, walkRoot, urlPrefix string) (*articlepkg.Article, err
 	// Series detection: if every leaf has a numeric order signal
 	// (front-matter `order:` or digit-prefix filename), re-sort the
 	// sub-list ascending so chapter 1 reads before chapter 2.
-	if isSequentialSeries(subs) {
+	if IsSequentialSeries(subs) {
 		sort.SliceStable(subs, func(i, j int) bool {
 			return subs[i].SeriesOrderKey() < subs[j].SeriesOrderKey()
 		})
@@ -390,13 +390,13 @@ func loadGroupDir(dirPath, walkRoot, urlPrefix string) (*articlepkg.Article, err
 	return g, nil
 }
 
-// isSequentialSeries returns true when every leaf in `subs` carries a
+// IsSequentialSeries returns true when every leaf in `subs` carries a
 // SeriesOrderKey ≥ 0. Empty groups, or groups whose direct children are
 // themselves groups, fall through to false — sub-groups participate in
 // the parent's date sort. Mixed groups (some leaves with order, some
 // without) also fall back to date order so a single mis-named file
 // doesn't silently scramble the rest of the listing.
-func isSequentialSeries(subs articlepkg.Articles) bool {
+func IsSequentialSeries(subs articlepkg.Articles) bool {
 	leaves := 0
 	withOrder := 0
 	for _, a := range subs {
@@ -457,7 +457,7 @@ func buildArticle(path, walkRoot, urlPrefix, fileName string) (*articlepkg.Artic
 		updated = true
 	}
 
-	if updated {
+	if updated && config.ExportDir == "" {
 		if err := articlepkg.RewriteFrontMatter(a); err != nil {
 			// Persisting is best-effort: a read-only filesystem shouldn't
 			// take the whole site down. Log and serve the in-memory copy.
@@ -562,7 +562,7 @@ func loadPages(dir string) (articlepkg.Articles, error) {
 				updated = true
 			}
 		}
-		if updated {
+		if updated && config.ExportDir == "" {
 			if err := articlepkg.RewriteFrontMatter(a); err != nil {
 				slog.Warn("persist page front-matter", "err", err)
 			}

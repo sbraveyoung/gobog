@@ -145,6 +145,8 @@ func (s *Server) newHandler() http.Handler {
 	mux.HandleFunc("/", logMiddle(rootHandler))
 	mux.HandleFunc("/post/", logMiddle(postHandler))
 	mux.HandleFunc("/tag/", logMiddle(tagHandler))
+	mux.HandleFunc("/archive", logMiddle(archiveHandler))
+	mux.HandleFunc("/archive/", logMiddle(archiveHandler))
 	mux.HandleFunc("/search", logMiddle(searchHandler))
 	mux.HandleFunc("/atom.xml", logMiddle(atomHandler))
 	mux.HandleFunc("/sitemap.xml", logMiddle(sitemapHandler))
@@ -269,7 +271,7 @@ func renderPost(w http.ResponseWriter, r *http.Request, article *articlepkg.Arti
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
-	t, err := parseTextTemplate(themeFor(r) + "/post.html")
+	t, err := parseHTMLTemplate(themeFor(r) + "/post.html")
 	if err != nil {
 		slog.Warn("parse post template", "err", err)
 		w.WriteHeader(http.StatusInternalServerError)
@@ -337,6 +339,13 @@ func tagHandler(w http.ResponseWriter, r *http.Request) {
 	renderGroup(w, r, synthetic, posts)
 }
 
+func archiveHandler(w http.ResponseWriter, r *http.Request) {
+	synthetic := &articlepkg.Article{}
+	synthetic.Title = "Archive"
+	synthetic.URL = "/archive"
+	renderGroup(w, r, synthetic, withoutPrivate(blog.Blog.AllPosts()))
+}
+
 func searchHandler(w http.ResponseWriter, r *http.Request) {
 	q := strings.TrimSpace(r.URL.Query().Get("query"))
 	if q == "" {
@@ -362,6 +371,9 @@ func searchPosts(query string) articlepkg.Articles {
 	}
 	var hits []scored
 	for _, a := range blog.Blog.AllPosts() {
+		if a.IsPrivate() {
+			continue
+		}
 		score := 0
 		title := strings.ToLower(a.Title)
 		if strings.Contains(title, q) {
@@ -388,7 +400,7 @@ func searchPosts(query string) articlepkg.Articles {
 }
 
 func writeSyntheticPost(w http.ResponseWriter, r *http.Request, title, bodyHTML string) {
-	t, err := parseTextTemplate(themeFor(r) + "/post.html")
+	t, err := parseHTMLTemplate(themeFor(r) + "/post.html")
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
@@ -402,13 +414,14 @@ func writeSyntheticPost(w http.ResponseWriter, r *http.Request, title, bodyHTML 
 
 func notFound(w http.ResponseWriter, r *http.Request) {
 	slog.Warn("404", "path", r.URL.Path)
-	t, err := parseTextTemplate(themeFor(r) + "/post.html")
+	t, err := parseHTMLTemplate(themeFor(r) + "/post.html")
 	if err == nil {
 		w.WriteHeader(http.StatusNotFound)
 		a := &articlepkg.Article{}
 		a.Title = "404 Not Found"
-		a.URL = r.URL.Path
 		view := newArticleView(a, "<p>Path "+template.HTMLEscapeString(r.URL.Path)+" does not exist.</p><p><a href=\"/\">Home</a></p>", config.C.Blog.Domain)
+		view.Canonical = ""
+		view.IsNotFound = true
 		_ = t.Execute(w, view)
 		return
 	}
@@ -463,16 +476,49 @@ func imageHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	rest := strings.TrimPrefix(cleaned, "/image/")
 
-	rootAbs, _ := filepath.Abs(config.C.Blog.Source)
+	realRoot, rootErr := filepath.EvalSymlinks(config.C.Blog.Source)
+	if rootErr != nil {
+		http.NotFound(w, r)
+		return
+	}
+	realRoot, rootErr = filepath.Abs(realRoot)
+	if rootErr != nil {
+		http.NotFound(w, r)
+		return
+	}
+
+	hasHiddenSegment := func(abs string) bool {
+		rel, err := filepath.Rel(realRoot, abs)
+		if err != nil {
+			return true
+		}
+		for _, part := range strings.Split(filepath.ToSlash(rel), "/") {
+			if strings.HasPrefix(part, ".") {
+				return true
+			}
+		}
+		for dir := filepath.Dir(abs); ; dir = filepath.Dir(dir) {
+			if hidden, err := blog.FolderHidden(dir); err != nil || (hidden && !config.C.Blog.IncludeHidden) {
+				return true
+			}
+			if dir == realRoot || dir == filepath.Dir(dir) {
+				break
+			}
+		}
+		return false
+	}
 
 	tryPath := func(rel string) string {
-		full := filepath.Join(config.C.Blog.Source, filepath.FromSlash(rel))
-		abs, _ := filepath.Abs(full)
-		if abs == "" || !strings.HasPrefix(abs, rootAbs+string(filepath.Separator)) {
+		full := filepath.Join(realRoot, filepath.FromSlash(rel))
+		real, err := filepath.EvalSymlinks(full)
+		if err != nil || !strings.HasPrefix(real, realRoot+string(filepath.Separator)) {
 			return ""
 		}
-		if fi, err := os.Stat(abs); err == nil && !fi.IsDir() {
-			return abs
+		if strings.EqualFold(filepath.Ext(real), ".md") || hasHiddenSegment(real) {
+			return ""
+		}
+		if fi, err := os.Stat(real); err == nil && fi.Mode().IsRegular() {
+			return real
 		}
 		return ""
 	}

@@ -3,13 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{html .Title}} · {{html .Site.Title}}</title>
-<meta name="description" content="{{html .Summary}}">
-<meta property="og:title" content="{{html .Title}}">
-<meta property="og:description" content="{{html .Summary}}">
-<meta property="og:type" content="article">
-{{if .CoverURL}}<meta property="og:image" content="{{html .CoverURL}}">{{end}}
-<link rel="canonical" href="{{html .Canonical}}">
+<title>{{.Title}} · {{.Site.Title}}</title>
+<meta name="description" content="{{.Summary}}">
+{{if .IsNotFound}}<meta name="robots" content="noindex">{{end}}
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Summary}}">
+{{if not .IsNotFound}}<meta property="og:type" content="article">
+<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .OGImage}}<meta property="og:image" content="{{.OGImage}}">{{end}}
+{{if not .IsNotFound}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 <link rel="icon" href="/css/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/atom+xml" href="/atom.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,13 +38,13 @@
 
 <header class="masthead">
   <div class="brand">
-    <a href="/" class="brand-title">{{html .Site.Title}}</a>
-    <div class="brand-sub">{{html .Site.Subtitle}}</div>
+    <a href="/" class="brand-title">{{.Site.Title}}</a>
+    <div class="brand-sub">{{.Site.Subtitle}}</div>
   </div>
   <nav class="nav">
     <a href="/">写作</a>
     <a href="/tag/">标签</a>
-    {{range .Site.Pages}}<a href="{{html .URL}}">{{if eq .URL "/about"}}关于{{else}}{{html .Title}}{{end}}</a>{{end}}
+    {{range .Site.Pages}}<a href="{{.URL}}">{{if eq .URL "/about"}}关于{{else}}{{.Title}}{{end}}</a>{{end}}
     <a href="/atom.xml">RSS</a>
     <button class="theme-toggle icon-btn" type="button" aria-label="theme">
       <span class="theme-icon-light">☀</span><span class="theme-icon-dark">☾</span>
@@ -50,23 +52,23 @@
   </nav>
 </header>
 
-<article class="article" data-pagefind-body>
+<article class="article"{{if not .IsNotFound}} data-pagefind-body{{end}}>
   <header class="article-head">
     <div class="kicker">
-      {{range $i, $t := .Tags}}{{if $i}} · {{end}}{{html $t}}{{end}}{{if .Tags}} · {{end}}{{.CreateTime.Format "2006-01-02"}}
+      {{range $i, $t := .Tags}}{{if $i}} · {{end}}{{$t}}{{end}}{{if .Tags}} · {{end}}{{.CreateTime.Format "2006-01-02"}}
     </div>
-    <h1 class="article-title">{{html .Title}}</h1>
-    {{if .Summary}}<p class="article-lede">{{html .Summary}}</p>{{end}}
+    <h1 class="article-title">{{.Title}}</h1>
+    {{if .Summary}}<p class="article-lede">{{.Summary}}</p>{{end}}
     <div class="article-meta">
       <span>{{.ReadingTimeMin}} min read</span>
       <span>{{.WordCount}} words</span>
-      {{if .AI}}<span class="ai-badge">🤖 {{html .AILabel}}</span>{{end}}
+      {{if .AI}}<span class="ai-badge">🤖 {{.AILabel}}</span>{{end}}
       <span class="article-meta-tags">
-        {{range .Tags}}<a href="/tag/{{html .}}">#{{html .}}</a>{{end}}
+        {{range .Tags}}<a href="/tag/{{.}}">#{{.}}</a>{{end}}
       </span>
     </div>
     {{if .CoverURL}}
-    <figure class="article-cover"><img src="{{html .CoverURL}}" alt="{{html .Title}}"></figure>
+    <figure class="article-cover"><img src="{{.CoverURL}}" alt="{{.Title}}"></figure>
     {{end}}
   </header>
 
@@ -77,7 +79,7 @@
   <footer class="article-foot">
     <div class="kicker">— end —</div>
     <div class="article-foot-meta">
-      {{range .Tags}}<a href="/tag/{{html .}}" class="tag">#{{html .}}</a>{{end}}
+      {{range .Tags}}<a href="/tag/{{.}}" class="tag">#{{.}}</a>{{end}}
     </div>
     <div class="back"><a href="/">← 回到首页</a></div>
   </footer>
@@ -101,15 +103,15 @@
 <section class="post-comments">
   <h2 class="post-comments-title">评论 · Comments</h2>
   <script src="https://giscus.app/client.js"
-    data-repo="{{ html .Site.Comments.Repo }}"
-    data-repo-id="{{ html .Site.Comments.RepoID }}"
-    data-category="{{ html .Site.Comments.Category }}"
-    data-category-id="{{ html .Site.Comments.CategoryID }}"
-    data-mapping="{{ html .Site.Comments.Mapping }}"
+    data-repo="{{.Site.Comments.Repo}}"
+    data-repo-id="{{.Site.Comments.RepoID}}"
+    data-category="{{.Site.Comments.Category}}"
+    data-category-id="{{.Site.Comments.CategoryID}}"
+    data-mapping="{{.Site.Comments.Mapping}}"
     data-strict="0"
-    data-reactions-enabled="{{ html .Site.Comments.ReactionsEnabled }}"
+    data-reactions-enabled="{{.Site.Comments.ReactionsEnabled}}"
     data-emit-metadata="0"
-    data-input-position="{{ html .Site.Comments.InputPosition }}"
+    data-input-position="{{.Site.Comments.InputPosition}}"
     data-theme="preferred_color_scheme"
     data-lang="zh-CN"
     crossorigin="anonymous"
@@ -118,7 +120,7 @@
 {{ end }}
 
 <footer class="footer">
-  <span>© {{.Year}} {{html .Site.Author}}. Built with <a href="https://github.com/sbraveyoung/gobog">gobog</a>.</span>
+  <span>© {{.Year}} {{.Site.Author}}. Built with <a href="https://github.com/sbraveyoung/gobog">gobog</a>.</span>
 </footer>
 
 <script src="/js/site.js" defer></script>

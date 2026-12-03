@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{if .Tag}}#{{.Tag}} · {{end}}{{.Site.Title}}</title>
+<title>{{if .Tag}}#{{.Tag}} · {{else if .Group}}{{.Group}} · {{end}}{{.Site.Title}}</title>
 <meta name="description" content="{{.Site.Description}}">
 <meta property="og:title" content="{{.Site.Title}}">
 <meta property="og:description" content="{{.Site.Description}}">
@@ -36,8 +36,8 @@
     <div class="brand-sub">{{.Site.Subtitle}}{{if .Site.Author}} · by {{.Site.Author}}{{end}}</div>
   </div>
   <nav class="nav">
-    <a href="/" class="{{if not .Tag}}active{{end}}">写作</a>
-    <a href="/tag/">标签</a>
+    <a href="/" class="{{if and (not .Tag) (not .Group)}}active{{end}}">写作</a>
+    <a href="/tag/" class="{{if or .Tag (eq .Group "Tags")}}active{{end}}">标签</a>
     {{range .Site.Pages}}<a href="{{.URL}}">{{if eq .URL "/about"}}关于{{else}}{{.Title}}{{end}}</a>{{end}}
     <a href="/atom.xml">RSS</a>
     <button class="theme-toggle icon-btn" type="button" aria-label="theme">
@@ -66,12 +66,17 @@
     </section>
   {{end}}
 
+  {{if eq .Group "Tags"}}
+  <section class="post-tags">
+    {{range .AllTags}}<a href="/tag/{{.Name}}" class="tag-sm">#{{.Name}} ({{.Count}})</a>{{end}}
+  </section>
+  {{else}}
   {{/* Pinned posts */}}
   {{range .Articles}}{{if .Pinned}}
   <article class="post pinned">
     <div class="kicker accent">✦ Pinned · 置顶</div>
     <h2 class="post-title"><a href="{{.URL}}">{{.Title}}</a></h2>
-    {{if .Summary}}<p class="post-summary">{{.Summary}}</p>{{end}}
+    {{if and .Summary (not .Private)}}<p class="post-summary">{{.Summary}}</p>{{end}}
     <div class="post-meta">
       <span>{{.CreateTime.Format "2006-01-02"}}</span>
       <span>· {{.ReadingTimeMin}} min read</span>
@@ -95,13 +100,14 @@
         <a href="{{.URL}}">{{.Title}}</a>
         {{if .AI}}<span class="ai-badge">🤖 {{.AILabel}}</span>{{end}}
       </h3>
-      {{if .Summary}}<p class="post-summary-sm">{{.Summary}}</p>{{end}}
+      {{if and .Summary (not .Private)}}<p class="post-summary-sm">{{.Summary}}</p>{{end}}
       <div class="post-tags">
         {{range .Tags}}<a href="/tag/{{.}}" class="tag-sm">#{{.}}</a>{{end}}
       </div>
     </div>
   </article>
   {{end}}{{end}}
+  {{end}}
 </main>
 
 <footer class="footer">

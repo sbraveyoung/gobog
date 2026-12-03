@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{if .Tag}}#{{.Tag}} · {{end}}{{.Site.Title}}</title>
+<title>{{if .Tag}}#{{.Tag}} · {{else if .Group}}{{.Group}} · {{end}}{{.Site.Title}}</title>
 <meta name="description" content="{{.Site.Description}}">
 <link rel="icon" href="/css/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/atom+xml" href="/atom.xml">
@@ -39,9 +39,9 @@
     <h1 class="title-mark"><a href="/">{{.Site.Title}}</a></h1>
     <div class="kicker muted">{{if .Site.Subtitle}}{{.Site.Subtitle}} · {{end}}by {{.Site.Author}}</div>
     <nav class="mast-nav">
-      <a href="/" class="{{if not .Tag}}active{{end}}">Front</a>
-      <a href="/tag/">Tags</a>
-      <a href="/archive">Archive</a>
+      <a href="/" class="{{if and (not .Tag) (not .Group)}}active{{end}}">Front</a>
+      <a href="/tag/" class="{{if or .Tag (eq .Group "Tags")}}active{{end}}">Tags</a>
+      <a href="/archive" class="{{if eq .Group "Archive"}}active{{end}}">Archive</a>
       {{range .Site.Pages}}<a href="{{.URL}}">{{if eq .URL "/about"}}About{{else}}{{.Title}}{{end}}</a>{{end}}
       <a href="/atom.xml">RSS</a>
       <button class="theme-toggle icon-btn" type="button" aria-label="theme">
@@ -67,13 +67,18 @@
   <div id="site-search" class="hero-search" data-pagefind-ignore></div>
 {{end}}
 
+{{if eq .Group "Tags"}}
+<section class="press-foot-tags">
+  {{range .AllTags}}<a href="/tag/{{.Name}}">#{{.Name}} ({{.Count}})</a>{{end}}
+</section>
+{{else}}
 {{/* Pinned / feature article: first pinned, else first article */}}
 {{with .Feature}}
 <article class="feature">
   <div class="feature-text">
     <div class="kicker accent">── cover story{{if .Tags}} · {{index .Tags 0}}{{end}}</div>
     <h2 class="feature-title"><a href="{{.URL}}">{{.Title}}</a></h2>
-    {{if .Summary}}<p class="feature-lede"><em>{{.Summary}}</em></p>{{end}}
+    {{if and .Summary (not .Private)}}<p class="feature-lede"><em>{{.Summary}}</em></p>{{end}}
     <div class="feature-meta">
       <span>by {{$.Site.Author}} · {{.CreateTime.Format "2006-01-02"}}</span>
       <span><a href="{{.URL}}">continue reading →</a></span>
@@ -99,7 +104,7 @@
   <article class="digest-col">
     <div class="kicker accent">№{{printf "%02d" (add $i 2)}}{{if $a.Tags}} · {{index $a.Tags 0}}{{end}}</div>
     <h3 class="digest-title"><a href="{{$a.URL}}">{{$a.Title}}</a></h3>
-    {{if $a.Summary}}<p class="digest-lede">{{$a.Summary}}</p>{{end}}
+    {{if and $a.Summary (not $a.Private)}}<p class="digest-lede">{{$a.Summary}}</p>{{end}}
     <div class="digest-meta">{{$a.CreateTime.Format "2006-01-02"}} · {{$a.ReadingTimeMin}} min</div>
   </article>
   {{end}}
@@ -119,6 +124,7 @@
     {{end}}
   </div>
 </section>
+{{end}}
 
 </main>
 

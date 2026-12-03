@@ -3,13 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{{html .Title}} · {{html .Site.Title}}</title>
-<meta name="description" content="{{html .Summary}}">
-<meta property="og:title" content="{{html .Title}}">
-<meta property="og:description" content="{{html .Summary}}">
-<meta property="og:type" content="article">
-{{if .CoverURL}}<meta property="og:image" content="{{html .CoverURL}}">{{end}}
-<link rel="canonical" href="{{html .Canonical}}">
+<title>{{.Title}} · {{.Site.Title}}</title>
+<meta name="description" content="{{.Summary}}">
+{{if .IsNotFound}}<meta name="robots" content="noindex">{{end}}
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Summary}}">
+{{if not .IsNotFound}}<meta property="og:type" content="article">
+<meta property="og:url" content="{{.Canonical}}">{{end}}
+{{if .OGImage}}<meta property="og:image" content="{{.OGImage}}">{{end}}
+{{if not .IsNotFound}}<link rel="canonical" href="{{.Canonical}}">{{end}}
 <link rel="icon" href="/css/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/atom+xml" href="/atom.xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,14 +38,14 @@
 
 <header class="masthead">
   <div class="brand">
-    <a href="/" class="brand-title">{{html .Site.Author}}<em>'s notebook</em></a>
+    <a href="/" class="brand-title">{{.Site.Author}}<em>'s notebook</em></a>
     <div class="brand-sub">VOL. {{.CreateTime.Format "2006"}} · NO. §{{.WordCount}}</div>
   </div>
   <nav class="nav">
     <a href="/"><em>essays</em></a>
     <a href="/tag/">tags</a>
     <a href="/archive">archive</a>
-    {{range .Site.Pages}}<a href="{{html .URL}}">{{if eq .URL "/about"}}about{{else}}{{html .Title}}{{end}}</a>{{end}}
+    {{range .Site.Pages}}<a href="{{.URL}}">{{if eq .URL "/about"}}about{{else}}{{.Title}}{{end}}</a>{{end}}
     <a href="/atom.xml">atom</a>
     <button class="theme-toggle icon-btn" type="button" aria-label="theme">
       <span class="theme-icon-light">☀</span><span class="theme-icon-dark">☾</span>
@@ -52,24 +54,24 @@
 </header>
 
 <main class="container">
-  <article class="layout" data-pagefind-body>
+  <article class="layout"{{if not .IsNotFound}} data-pagefind-body{{end}}>
     <div class="main-col">
       <div class="kicker">
-        ESSAY{{range .Tags}} · {{html .}}{{end}} · {{.CreateTime.Format "January 2, 2006"}}
+        ESSAY{{range .Tags}} · {{.}}{{end}} · {{.CreateTime.Format "January 2, 2006"}}
       </div>
-      <h1 class="article-title">{{html .Title}}</h1>
-      {{if .Summary}}<p class="article-lede">{{html .Summary}}</p>{{end}}
+      <h1 class="article-title">{{.Title}}</h1>
+      {{if .Summary}}<p class="article-lede">{{.Summary}}</p>{{end}}
       <div class="article-meta">
         <span>{{.ReadingTimeMin}} min read</span>
         <span>·</span>
         <span>{{.WordCount}} words</span>
-        {{if .AI}}<span>·</span><span class="ai">🤖 {{html .AILabel}}</span>{{end}}
+        {{if .AI}}<span>·</span><span class="ai">🤖 {{.AILabel}}</span>{{end}}
       </div>
 
       {{if .CoverURL}}
       <figure class="article-cover">
-        <img src="{{html .CoverURL}}" alt="{{html .Title}}">
-        <figcaption>Figure cover · {{html .Title}}.</figcaption>
+        <img src="{{.CoverURL}}" alt="{{.Title}}">
+        <figcaption>Figure cover · {{.Title}}.</figcaption>
       </figure>
       {{end}}
 
@@ -80,7 +82,7 @@
       <footer class="article-foot">
         <div class="kicker">cited under</div>
         <div class="article-foot-tags">
-          {{range .Tags}}<a href="/tag/{{html .}}">#{{html .}}</a>{{end}}
+          {{range .Tags}}<a href="/tag/{{.}}">#{{.}}</a>{{end}}
         </div>
         <p class="back"><a href="/">← back to index</a></p>
       </footer>
@@ -89,15 +91,15 @@
       <section class="post-comments">
         <h2 class="post-comments-title">评论 · Comments</h2>
         <script src="https://giscus.app/client.js"
-          data-repo="{{ html .Site.Comments.Repo }}"
-          data-repo-id="{{ html .Site.Comments.RepoID }}"
-          data-category="{{ html .Site.Comments.Category }}"
-          data-category-id="{{ html .Site.Comments.CategoryID }}"
-          data-mapping="{{ html .Site.Comments.Mapping }}"
+          data-repo="{{.Site.Comments.Repo}}"
+          data-repo-id="{{.Site.Comments.RepoID}}"
+          data-category="{{.Site.Comments.Category}}"
+          data-category-id="{{.Site.Comments.CategoryID}}"
+          data-mapping="{{.Site.Comments.Mapping}}"
           data-strict="0"
-          data-reactions-enabled="{{ html .Site.Comments.ReactionsEnabled }}"
+          data-reactions-enabled="{{.Site.Comments.ReactionsEnabled}}"
           data-emit-metadata="0"
-          data-input-position="{{ html .Site.Comments.InputPosition }}"
+          data-input-position="{{.Site.Comments.InputPosition}}"
           data-theme="preferred_color_scheme"
           data-lang="zh-CN"
           crossorigin="anonymous"
@@ -118,13 +120,13 @@
       <div class="side-block">
         <div class="side-head">tags</div>
         <p class="side-tags">
-          {{range .Tags}}<a href="/tag/{{html .}}">{{html .}}</a>{{end}}
+          {{range .Tags}}<a href="/tag/{{.}}">{{.}}</a>{{end}}
         </p>
       </div>
       {{if .Site.Subtitle}}
       <div class="side-block">
         <div class="side-head">notebook</div>
-        <p>{{html .Site.Subtitle}}</p>
+        <p>{{.Site.Subtitle}}</p>
       </div>
       {{end}}
     </aside>
@@ -146,8 +148,8 @@
 <div class="toc-backdrop" hidden></div>
 
 <footer class="footer">
-  <span>© {{.CreateTime.Format "2006"}} {{html .Site.Author}}.</span>
-  <span><a href="{{html .Canonical}}">{{html .Canonical}}</a></span>
+  <span>© {{.Year}} {{.Site.Author}}.</span>
+  {{if not .IsNotFound}}<span><a href="{{.Canonical}}">{{.Canonical}}</a></span>{{end}}
 </footer>
 <script src="/js/site.js" defer></script>
 <script src="/__theme-switcher.js" defer></script>

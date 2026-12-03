@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	stdhtml "html"
+	"html/template"
 	"net/url"
 	pathpkg "path"
 	"path/filepath"
@@ -18,12 +19,14 @@ import (
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
+	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
 )
 
 var mdRenderer = goldmark.New(
 	goldmark.WithExtensions(extension.GFM),
+	goldmark.WithParserOptions(parser.WithAutoHeadingID()),
 	goldmark.WithRendererOptions(
 		html.WithXHTML(),
 		html.WithUnsafe(),
@@ -125,6 +128,102 @@ var (
 // it through unchanged, distinctive enough to be impossibly-rare in
 // natural prose. Two `x` letters at each end keep goldmark from
 // treating any single character as syntactically meaningful.
+func parseFence(line []byte) (byte, int, []byte, bool) {
+	i := 0
+	for i < 3 && i < len(line) && line[i] == ' ' {
+		i++
+	}
+	if i >= len(line) || (line[i] != '`' && line[i] != '~') {
+		return 0, 0, nil, false
+	}
+	ch := line[i]
+	j := i
+	for j < len(line) && line[j] == ch {
+		j++
+	}
+	if j-i < 3 {
+		return 0, 0, nil, false
+	}
+	return ch, j - i, line[j:], true
+}
+
+func matchExactBackticks(line []byte, from, markerLen int) int {
+	pos := from
+	for pos < len(line) {
+		idx := bytes.IndexByte(line[pos:], '`')
+		if idx < 0 {
+			return -1
+		}
+		start := pos + idx
+		end := start
+		for end < len(line) && line[end] == '`' {
+			end++
+		}
+		if end-start == markerLen {
+			return end
+		}
+		pos = end
+	}
+	return -1
+}
+
+// transformOutsideCode applies fn only to prose segments outside fenced code
+// blocks and inline code spans so wikilinks and math tokens inside code stay intact.
+func transformOutsideCode(src []byte, fn func([]byte) []byte) []byte {
+	var out, prose bytes.Buffer
+	flush := func() {
+		if prose.Len() > 0 {
+			out.Write(fn(prose.Bytes()))
+			prose.Reset()
+		}
+	}
+	var fenceChar byte
+	fenceLen := 0
+	for _, line := range bytes.SplitAfter(src, []byte("\n")) {
+		if len(line) == 0 {
+			continue
+		}
+		if fenceLen > 0 {
+			out.Write(line)
+			if ch, n, rest, ok := parseFence(line); ok && ch == fenceChar && n >= fenceLen && len(bytes.TrimSpace(rest)) == 0 {
+				fenceChar, fenceLen = 0, 0
+			}
+			continue
+		}
+		if ch, n, rest, ok := parseFence(line); ok && (ch == '~' || !bytes.ContainsRune(rest, '`')) {
+			flush()
+			fenceChar, fenceLen = ch, n
+			out.Write(line)
+			continue
+		}
+		pos := 0
+		for pos < len(line) {
+			rel := bytes.IndexByte(line[pos:], '`')
+			if rel < 0 {
+				prose.Write(line[pos:])
+				break
+			}
+			start := pos + rel
+			prose.Write(line[pos:start])
+			end := start
+			for end < len(line) && line[end] == '`' {
+				end++
+			}
+			closeEnd := matchExactBackticks(line, end, end-start)
+			if closeEnd < 0 {
+				prose.Write(line[start:end])
+				pos = end
+				continue
+			}
+			flush()
+			out.Write(line[start:closeEnd])
+			pos = closeEnd
+		}
+	}
+	flush()
+	return out.Bytes()
+}
+
 func protectMath(src []byte) ([]byte, map[string]string) {
 	stash := make(map[string]string)
 	i := 0
@@ -134,9 +233,11 @@ func protectMath(src []byte) ([]byte, map[string]string) {
 		stash[key] = string(m)
 		return []byte(key)
 	}
-	out := mathBlockRE.ReplaceAllFunc(src, repl)
-	out = mathBracketRE.ReplaceAllFunc(out, repl)
-	out = mathParenRE.ReplaceAllFunc(out, repl)
+	out := transformOutsideCode(src, func(chunk []byte) []byte {
+		chunk = mathBlockRE.ReplaceAllFunc(chunk, repl)
+		chunk = mathBracketRE.ReplaceAllFunc(chunk, repl)
+		return mathParenRE.ReplaceAllFunc(chunk, repl)
+	})
 	return out, stash
 }
 
@@ -154,36 +255,38 @@ func restoreMath(html string, stash map[string]string) string {
 // wikilinks are left as plain text (display text if provided, else the raw
 // target) so a missing note doesn't break rendering.
 func expandWikilinks(src []byte, wiki *blog.WikiIndex) []byte {
-	src = embedRE.ReplaceAllFunc(src, func(m []byte) []byte {
-		inner := string(embedRE.FindSubmatch(m)[1])
-		target, alt := splitWikilink(inner)
-		if isImageRef(target) {
-			path := wiki.ResolveImage(filepath_Base(target))
-			if path == "" {
-				return []byte(htmlEscape(alt))
+	return transformOutsideCode(src, func(chunk []byte) []byte {
+		chunk = embedRE.ReplaceAllFunc(chunk, func(m []byte) []byte {
+			inner := string(embedRE.FindSubmatch(m)[1])
+			target, alt := splitWikilink(inner)
+			if isImageRef(target) {
+				path := wiki.ResolveImage(filepath_Base(target))
+				if path == "" {
+					return []byte(htmlEscape(alt))
+				}
+				return []byte(fmt.Sprintf(`<img src="%s" alt="%s">`, stdhtml.EscapeString(assetURL(path)), stdhtml.EscapeString(alt)))
 			}
-			return []byte(fmt.Sprintf(`<img src="%s" alt="%s">`, stdhtml.EscapeString(assetURL(path)), stdhtml.EscapeString(alt)))
-		}
-		// Note embeds aren't fully inlined; render as a link instead.
-		if u := wiki.ResolveNote(target); u != "" {
-			return []byte(fmt.Sprintf("[%s](%s)", escapeMD(alt), u))
-		}
-		return []byte(escapeMD(alt))
-	})
+			// Note embeds aren't fully inlined; render as a link instead.
+			if u := wiki.ResolveNote(target); u != "" {
+				return []byte(fmt.Sprintf("[%s](%s)", escapeMD(alt), u))
+			}
+			return []byte(escapeMD(alt))
+		})
 
-	src = wikilinkRE.ReplaceAllFunc(src, func(m []byte) []byte {
-		inner := string(wikilinkRE.FindSubmatch(m)[1])
-		target, display := splitWikilink(inner)
-		base, frag := splitFragment(target)
-		if u := wiki.ResolveNote(base); u != "" {
-			if frag != "" {
-				u = u + "#" + slugFragment(frag)
+		chunk = wikilinkRE.ReplaceAllFunc(chunk, func(m []byte) []byte {
+			inner := string(wikilinkRE.FindSubmatch(m)[1])
+			target, display := splitWikilink(inner)
+			base, frag := splitFragment(target)
+			if u := wiki.ResolveNote(base); u != "" {
+				if frag != "" {
+					u = u + "#" + slugFragment(frag)
+				}
+				return []byte(fmt.Sprintf("[%s](%s)", escapeMD(display), u))
 			}
-			return []byte(fmt.Sprintf("[%s](%s)", escapeMD(display), u))
-		}
-		return []byte(escapeMD(display))
+			return []byte(escapeMD(display))
+		})
+		return chunk
 	})
-	return src
 }
 
 func splitWikilink(s string) (target, display string) {
@@ -432,11 +535,7 @@ func newIndexView(groups articlepkg.Articles) indexView {
 		rest = tail[n:]
 	}
 
-	tags := blog.Blog.Tags()
-	allTags := make([]TagCount, 0, len(tags))
-	for _, t := range tags {
-		allTags = append(allTags, TagCount{Name: t, Count: len(blog.Blog.PostsByTag(t))})
-	}
+	allTags := publicTagCounts()
 
 	return indexView{
 		Site:     site,
@@ -461,9 +560,25 @@ func newIndexView(groups articlepkg.Articles) indexView {
 // .Tag is set when the group's URL starts with `/tag/`; otherwise .Group
 // gets the group's Title (which is the series name for sub-listings or
 // `"Search: <q>"` for search results).
+func publicTagCounts() []TagCount {
+	tags := blog.Blog.Tags()
+	allTags := make([]TagCount, 0, len(tags))
+	for _, t := range tags {
+		if n := len(withoutPrivate(blog.Blog.PostsByTag(t))); n > 0 {
+			allTags = append(allTags, TagCount{Name: t, Count: n})
+		}
+	}
+	return allTags
+}
+
 func newGroupAsIndexView(group *articlepkg.Article, list articlepkg.Articles) indexView {
 	site := newSiteMeta()
-	posts := flattenPosts(list)
+	var posts articlepkg.Articles
+	if group != nil && group.URL != "/archive" && !strings.HasPrefix(group.URL, "/tag/") && blog.IsSequentialSeries(list) {
+		posts = collectLeafPosts(list)
+	} else {
+		posts = flattenPosts(list)
+	}
 	now := time.Now()
 	cards := newPostCardViews(posts)
 
@@ -480,11 +595,7 @@ func newGroupAsIndexView(group *articlepkg.Article, list articlepkg.Articles) in
 		rest = tail[n:]
 	}
 
-	tags := blog.Blog.Tags()
-	allTags := make([]TagCount, 0, len(tags))
-	for _, t := range tags {
-		allTags = append(allTags, TagCount{Name: t, Count: len(blog.Blog.PostsByTag(t))})
-	}
+	allTags := publicTagCounts()
 
 	v := indexView{
 		Site:     site,
@@ -510,7 +621,7 @@ func newGroupAsIndexView(group *articlepkg.Article, list articlepkg.Articles) in
 // flattenPosts walks a group tree and returns every leaf article, sorted by
 // pinned-first then create_time descending. Themes that present a flat
 // "article feed" (letter / tufte / press) iterate over this.
-func flattenPosts(list articlepkg.Articles) articlepkg.Articles {
+func collectLeafPosts(list articlepkg.Articles) articlepkg.Articles {
 	var out articlepkg.Articles
 	var walk func(articlepkg.Articles)
 	walk = func(items articlepkg.Articles) {
@@ -523,6 +634,11 @@ func flattenPosts(list articlepkg.Articles) articlepkg.Articles {
 		}
 	}
 	walk(list)
+	return out
+}
+
+func flattenPosts(list articlepkg.Articles) articlepkg.Articles {
+	out := collectLeafPosts(list)
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].IsPinned() != out[j].IsPinned() {
 			return out[i].IsPinned()
@@ -570,7 +686,7 @@ func newGroupView(group *articlepkg.Article, list articlepkg.Articles) groupView
 type articleView struct {
 	*articlepkg.Article
 	Site        SiteMeta
-	Parse       string
+	Parse       template.HTML
 	Domain      string
 	Canonical   string
 	SiteTitle   string
@@ -581,6 +697,8 @@ type articleView struct {
 	AI          bool
 	AILabel     string
 	CoverURL    string
+	OGImage     string
+	IsNotFound  bool
 	ViewCount   int
 	Year        int
 }
@@ -594,10 +712,11 @@ func newArticleView(a *articlepkg.Article, parse, domain string) articleView {
 	if domain == "" {
 		domain = site.Domain
 	}
+	cover := coverURL(a.Cover)
 	return articleView{
 		Article:     a,
 		Site:        site,
-		Parse:       parse,
+		Parse:       template.HTML(parse),
 		Domain:      domain,
 		Canonical:   domain + a.URL,
 		SiteTitle:   a.Title,
@@ -607,15 +726,15 @@ func newArticleView(a *articlepkg.Article, parse, domain string) articleView {
 		Private:     a.IsPrivate(),
 		AI:          a.IsAI(),
 		AILabel:     a.AILabel(),
-		CoverURL:    coverURL(a.Cover),
+		CoverURL:    cover,
+		OGImage:     absoluteOGImage(domain, cover),
 		Year:        site.Year,
 	}
 }
 
 // coverURL turns a front-matter `cover:` value into a usable URL. Absolute
-// URLs (http(s)://, /...) pass through unchanged; bare names like "cover.png"
-// get prefixed with /image/ so the existing image handler can look them up
-// in the wiki index.
+// URLs (http(s)://, /...) pass through unchanged; relative paths strip any
+// resource/image or image prefix cleanly via assetURL.
 func coverURL(raw string) string {
 	v := strings.TrimSpace(raw)
 	if v == "" {
@@ -624,7 +743,17 @@ func coverURL(raw string) string {
 	if strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://") || strings.HasPrefix(v, "/") {
 		return v
 	}
-	return "/image/" + v
+	return assetURL(v)
+}
+
+func absoluteOGImage(domain, cover string) string {
+	if cover == "" {
+		return ""
+	}
+	if strings.HasPrefix(cover, "/") && domain != "" {
+		return strings.TrimRight(domain, "/") + cover
+	}
+	return cover
 }
 
 // Keep the authored label and formatting, but do not emit dead links to

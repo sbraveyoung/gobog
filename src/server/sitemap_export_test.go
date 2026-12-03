@@ -60,6 +60,8 @@ func TestExportSitemapIncludesPublicSeriesLandingPages(t *testing.T) {
 	}
 	want := map[string]string{
 		"/":                       "",
+		"/archive":                "",
+		"/tag":                    "",
 		"/post/series":            "",
 		"/post/series/nested":     "",
 		"/post/series/one":        "2026-10-12",

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	ttemplate "text/template"
 
 	"github.com/sbraveyoung/gobog/src/config"
 )
@@ -22,18 +21,11 @@ var templateFuncs = map[string]interface{}{
 	"mul": func(a, b int) int { return a * b },
 }
 
-// parseHTMLTemplate loads a theme HTML template (html/template, used for
-// index/group pages where Go must escape interpolations).
+// parseHTMLTemplate loads a theme HTML template (html/template, escaping
+// interpolations safely across index, group, and post templates).
 func parseHTMLTemplate(path string) (*template.Template, error) {
 	name := filepath.Base(path)
 	return template.New(name).Funcs(template.FuncMap(templateFuncs)).ParseFiles(path)
-}
-
-// parseTextTemplate loads a theme text template (text/template, used for
-// post.html where the body is pre-rendered HTML and must not be re-escaped).
-func parseTextTemplate(path string) (*ttemplate.Template, error) {
-	name := filepath.Base(path)
-	return ttemplate.New(name).Funcs(ttemplate.FuncMap(templateFuncs)).ParseFiles(path)
 }
 
 // themeCookie is the cookie name used to remember the visitor's theme choice

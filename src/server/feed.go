@@ -238,14 +238,26 @@ func buildSitemap() sitemapSet {
 		}
 	}
 	addGroups(withoutPrivate(blog.Blog.Groups()))
+	urls = append(urls, sitemapURL{Loc: domain + "/archive"}, sitemapURL{Loc: domain + "/tag"})
 	for _, t := range blog.Blog.Tags() {
-		urls = append(urls, sitemapURL{Loc: domain + "/tag/" + url.PathEscape(t)})
+		if len(withoutPrivate(blog.Blog.PostsByTag(t))) == 0 {
+			continue
+		}
+		urls = append(urls, sitemapURL{Loc: domain + "/tag/" + tagPathEscape(t)})
 	}
 	return sitemapSet{Xmlns: "http://www.sitemaps.org/schemas/sitemap/0.9", URLs: urls}
+}
+
+func tagPathEscape(tag string) string {
+	parts := strings.Split(tag, "/")
+	for i, part := range parts {
+		parts[i] = url.PathEscape(part)
+	}
+	return strings.Join(parts, "/")
 }
 
 func robotsHandler(w http.ResponseWriter, r *http.Request) {
 	domain := strings.TrimRight(config.C.Blog.Domain, "/")
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprintf(w, "User-agent: *\nAllow: /\n\nSitemap: %s/sitemap.xml\n", domain)
+	fmt.Fprintf(w, "User-agent: *\nAllow: /\nDisallow: /__themes/\n\nSitemap: %s/sitemap.xml\n", domain)
 }

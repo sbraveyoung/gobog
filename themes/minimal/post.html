@@ -3,17 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ html .Title }} · {{ html .Site.Title }}</title>
+<title>{{ .Title }} · {{ .Site.Title }}</title>
 <link rel="icon" href="/css/favicon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/atom+xml" href="/atom.xml" title="Atom feed">
 <link rel="stylesheet" href="/css/main.css">
-<link rel="canonical" href="{{ .Canonical }}">
-<meta name="description" content="{{ html .Description }}">
-<meta property="og:type" content="article">
-<meta property="og:title" content="{{ html .Title }}">
-<meta property="og:url" content="{{ .Canonical }}">
-<meta property="og:description" content="{{ html .Description }}">
-{{ if .CoverURL }}<meta property="og:image" content="{{ .CoverURL }}">{{ end }}
+{{ if .IsNotFound }}<meta name="robots" content="noindex">{{ end }}
+{{ if not .IsNotFound }}<link rel="canonical" href="{{ .Canonical }}">{{ end }}
+<meta name="description" content="{{ .Description }}">
+{{ if not .IsNotFound }}<meta property="og:type" content="article">{{ end }}
+<meta property="og:title" content="{{ .Title }}">
+{{ if not .IsNotFound }}<meta property="og:url" content="{{ .Canonical }}">{{ end }}
+<meta property="og:description" content="{{ .Description }}">
+{{ if .OGImage }}<meta property="og:image" content="{{ .OGImage }}">{{ end }}
 <script>
 (function () {
   var saved = localStorage.getItem("gobog-theme");
@@ -33,7 +34,7 @@
   <div class="row">
     <a class="brand" href="/" aria-label="home">
       <svg class="brand-mark" viewBox="0 0 64 64" width="28" height="28" aria-hidden="true"><use href="/css/icon.svg#mark"/></svg>
-      <span class="brand-text">{{ html .Site.Title }}</span>
+      <span class="brand-text">{{ .Site.Title }}</span>
     </a>
     <button class="nav-toggle" type="button" aria-label="menu" aria-expanded="false">≡</button>
     <nav class="site-nav">
@@ -51,14 +52,14 @@
 </header>
 
 <main class="page page-post">
-  <article class="post" data-pagefind-body>
+  <article class="post"{{ if not .IsNotFound }} data-pagefind-body{{ end }}>
     {{ if .CoverURL }}<img class="post-cover" src="{{ .CoverURL }}" alt="" loading="lazy">{{ end }}
     <header class="post-head">
-      <h1 class="post-title">{{ html .Title }}</h1>
+      <h1 class="post-title">{{ .Title }}</h1>
       <div class="post-meta">
         {{ if .Pinned }}<span class="badge badge-pin" title="pinned">★ pinned</span>{{ end }}
         {{ if .Private }}<span class="badge badge-priv" title="private">● private</span>{{ end }}
-        {{ if .AI }}<span class="badge badge-ai" title="{{ html .AILabel }}">🤖 {{ html .AILabel }}</span>{{ end }}
+        {{ if .AI }}<span class="badge badge-ai" title="{{ .AILabel }}">🤖 {{ .AILabel }}</span>{{ end }}
         {{ if .CreateTime }}<span>{{ .CreateTime }}</span>{{ end }}
         {{ if .WordCount }}<span>· {{ .WordCount }} 字</span>{{ end }}
         {{ if .ReadingTimeMin }}<span>· {{ .ReadingTimeMin }} min</span>{{ end }}

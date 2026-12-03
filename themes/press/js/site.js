@@ -136,6 +136,7 @@
   }
 
   // --- code "copy" button ---
+  var hasHover = !window.matchMedia || window.matchMedia("(hover: hover)").matches;
   body.querySelectorAll("pre > code").forEach(function (code) {
     var pre = code.parentElement;
     pre.style.position = "relative";
@@ -143,9 +144,9 @@
     btn.type = "button";
     btn.className = "copy-btn";
     btn.textContent = "copy";
-    btn.style.cssText = "position:absolute;top:6px;right:8px;font-size:11px;padding:2px 8px;border-radius:4px;border:1px solid var(--border,var(--rule,#ccc));background:var(--bg-card,var(--paper,#fff));color:var(--fg-soft,var(--muted,#555));cursor:pointer;opacity:0;transition:opacity .15s;";
+    btn.style.cssText = "position:absolute;top:6px;right:8px;font-size:11px;padding:2px 8px;border-radius:4px;border:1px solid var(--border,var(--rule,#ccc));background:var(--bg-card,var(--paper,#fff));color:var(--fg-soft,var(--muted,#555));cursor:pointer;opacity:" + (hasHover ? "0" : "0.85") + ";transition:opacity .15s;";
     pre.addEventListener("mouseenter", function () { btn.style.opacity = "1"; });
-    pre.addEventListener("mouseleave", function () { btn.style.opacity = "0"; });
+    pre.addEventListener("mouseleave", function () { btn.style.opacity = hasHover ? "0" : "0.85"; });
     btn.addEventListener("click", function () {
       if (!navigator.clipboard) return;
       navigator.clipboard.writeText(code.innerText).then(function () {
@@ -157,7 +158,9 @@
   });
 
   // --- MathJax 3, conditional ---
-  var raw = body.textContent || "";
+  var mathProbe = body.cloneNode(true);
+  mathProbe.querySelectorAll("pre, code, script, style, textarea").forEach(function (n) { n.remove(); });
+  var raw = mathProbe.textContent || "";
   var hasMath = /\$\$|\$[^\s$][^$]*\$|\\\(|\\\[|\\begin\{/.test(raw);
   if (hasMath) {
     window.MathJax = {
@@ -169,8 +172,7 @@
       },
       options: {
         skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"]
-      },
-      svg: { fontCache: "global" }
+      }
     };
     var s = document.createElement("script");
     s.src = "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js";
