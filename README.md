@@ -1,5 +1,7 @@
 # gobog
 
+> **Archived / Deprecated**: This project is no longer actively maintained. The blog (`https://sbrave.cn`) has migrated to [Astro + AstroPaper](https://github.com/sbraveyoung/sbraveyoung.github.io) with Obsidian Enveloppe publishing and dual Cloudflare Pages / GitHub Pages deployment.
+
 **[English](./README.md)** | [简体中文](./README.zh-CN.md)
 
 A small, dependency-light Markdown blog server written in Go. Point it at an

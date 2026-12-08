@@ -1,5 +1,7 @@
 # gobog
 
+> **已归档 / 停止维护**：本项目已停止维护，个人博客（`https://sbrave.cn`）已迁移至基于社区生态的 [Astro + AstroPaper](https://github.com/sbraveyoung/sbraveyoung.github.io) + Obsidian Enveloppe + Cloudflare Pages / GitHub Pages 双平台部署方案。
+
 [English](./README.md) | **[简体中文](./README.zh-CN.md)**
 
 一个用 Go 写的轻量 Markdown 博客服务器。把它指向一个
