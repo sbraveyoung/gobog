@@ -90,6 +90,25 @@
         <div class="side-head">notebook</div>
         <p>{{if .Site.Subtitle}}{{.Site.Subtitle}}{{else}}{{.Site.Description}}{{end}}</p>
       </div>
+      {{if and (not .Tag) (not .Group) .Site.Projects}}
+      <div class="side-block home-projects" data-pagefind-ignore>
+        <div class="side-head">projects</div>
+        <ul class="home-projects-list">
+          {{range .Site.Projects}}
+          <li class="home-project-item">
+            <a class="home-project-link" href="{{.URL}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>
+              <div class="home-project-top">
+                <span class="home-project-name">{{.Name}}</span>
+                <span class="home-project-arrow" aria-hidden="true">{{if .External}}↗{{else}}→{{end}}</span>
+              </div>
+              {{if .Tag}}<span class="home-project-tag">{{.Tag}}</span>{{end}}
+              {{if .Description}}<p class="home-project-desc">{{.Description}}</p>{{end}}
+            </a>
+          </li>
+          {{end}}
+        </ul>
+      </div>
+      {{end}}
       <div class="side-block">
         <div class="side-head">tags, by weight</div>
         <p class="side-tags">

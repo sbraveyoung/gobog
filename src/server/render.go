@@ -372,7 +372,51 @@ type SiteMeta struct {
 	Domain      string
 	Year        int
 	Pages       articlepkg.Articles // top-level pages for the site nav
+	Projects    []ProjectMeta       // optional external/project links rendered on the homepage
 	Comments    CommentsMeta        // empty struct when comments are disabled
+}
+
+// ProjectMeta is the template-safe representation of a configured homepage
+// project link. Only http(s) URLs and single-slash relative paths are accepted.
+type ProjectMeta struct {
+	Name        string
+	URL         string
+	Description string
+	Tag         string
+	External    bool
+}
+
+func newProjectMetas() []ProjectMeta {
+	raw := config.C.Blog.Projects
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]ProjectMeta, 0, len(raw))
+	for _, p := range raw {
+		name := strings.TrimSpace(p.Name)
+		u := strings.TrimSpace(p.URL)
+		if name == "" || u == "" {
+			continue
+		}
+		lower := strings.ToLower(u)
+		external := false
+		switch {
+		case strings.HasPrefix(lower, "https://"), strings.HasPrefix(lower, "http://"):
+			external = true
+		case strings.HasPrefix(u, "/") && !strings.HasPrefix(u, "//"):
+			external = false
+		default:
+			continue
+		}
+		out = append(out, ProjectMeta{
+			Name:        name,
+			URL:         u,
+			Description: strings.TrimSpace(p.Description),
+			Tag:         strings.TrimSpace(p.Tag),
+			External:    external,
+		})
+	}
+	return out
 }
 
 // CommentsMeta mirrors config.CommentsConfig but is template-friendly
@@ -435,6 +479,7 @@ func newSiteMeta() SiteMeta {
 		Domain:      blog.Blog.Domain,
 		Year:        time.Now().Year(),
 		Pages:       blog.Blog.Articles(blog.BlogTypes["page"]),
+		Projects:    newProjectMetas(),
 		Comments:    newCommentsMeta(),
 	}
 }

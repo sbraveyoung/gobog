@@ -30,6 +30,13 @@ type HttpConfig struct {
 	RedirectTLS bool `toml:"redirect_tls"`
 }
 
+type ProjectLink struct {
+	Name        string `toml:"name"`
+	URL         string `toml:"url"`
+	Description string `toml:"description"`
+	Tag         string `toml:"tag"`
+}
+
 type BlogConfig struct {
 	Domain      string
 	Title       string
@@ -46,12 +53,13 @@ type BlogConfig struct {
 	// ExcludeDirs is a list of top-level directory names under <source>
 	// that the vault scanner should ignore (e.g. "templates", "drafts",
 	// "_archive"). Comparison is case-insensitive on basename.
-	ExcludeDirs    []string `toml:"exclude_dirs"`
-	IncludeDrafts  bool     `toml:"include_drafts"`
-	IncludeHidden  bool     `toml:"include_hidden"`
-	Timezone       string   `toml:"timezone"`
-	FeedLimit      int      `toml:"feed_limit"`
-	GoogleAnalytic string   `toml:"google_analytic"`
+	ExcludeDirs    []string      `toml:"exclude_dirs"`
+	IncludeDrafts  bool          `toml:"include_drafts"`
+	IncludeHidden  bool          `toml:"include_hidden"`
+	Timezone       string        `toml:"timezone"`
+	FeedLimit      int           `toml:"feed_limit"`
+	GoogleAnalytic string        `toml:"google_analytic"`
+	Projects       []ProjectLink `toml:"projects"`
 }
 
 // AuthConfig gates private articles and snippet creation. Username is the

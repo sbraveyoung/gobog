@@ -255,3 +255,37 @@ a:hover { color: var(--accent); }
 .toc-backdrop[hidden] { display: block; }
 .post-comments { max-width: 680px; margin: 42px auto 0; padding: 24px 32px 0; border-top: 1px solid var(--rule); }
 .post-comments-title { font-family: var(--serif); font-size: 18px; margin: 0 0 14px; color: var(--muted); }
+
+/* Homepage projects */
+.home-projects { margin: -18px 0 48px; }
+.home-projects-list {
+  list-style: none; margin: 12px 0 0; padding: 0;
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 16px 28px;
+}
+.home-project-link {
+  display: block; padding: 12px 0 2px; border-top: 1px solid var(--rule);
+  color: var(--ink); transition: border-color .16s ease, color .16s ease;
+}
+.home-project-link:hover { border-top-color: var(--accent); color: var(--ink); }
+.home-project-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
+.home-project-top { display: flex; align-items: baseline; gap: 8px; }
+.home-project-name { font-family: var(--serif); font-size: 19px; font-weight: 500; line-height: 1.3; transition: color .16s ease; }
+.home-project-link:hover .home-project-name { color: var(--accent); }
+.home-project-tag {
+  font-family: var(--sans); font-size: 11px; line-height: 1.25; padding: 2px 7px;
+  border-radius: 999px; background: var(--code-bg); color: var(--muted); white-space: nowrap;
+}
+.home-project-arrow {
+  margin-left: auto; font-family: var(--sans); font-size: 13px; color: var(--muted);
+  flex-shrink: 0; transition: transform .16s ease, color .16s ease;
+}
+.home-project-link:hover .home-project-arrow { color: var(--accent); transform: translate(2px, -2px); }
+.home-project-desc { margin: 6px 0 0; font-family: var(--sans); font-size: 13.5px; line-height: 1.55; color: var(--ink-2); }
+@media (max-width: 640px) {
+  .home-projects-list { grid-template-columns: 1fr; gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-project-link, .home-project-name, .home-project-arrow { transition: none; }
+  .home-project-link:hover .home-project-arrow { transform: none; }
+}

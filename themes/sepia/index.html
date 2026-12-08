@@ -56,6 +56,28 @@
     <div id="site-search" class="hero-search" data-pagefind-ignore></div>
   </section>
 
+  {{ if and (not .Tag) (not .Group) .Site.Projects }}
+  <section class="home-projects" aria-label="开源项目" data-pagefind-ignore>
+    <div class="home-projects-head">
+      <h2 class="home-projects-title">开源项目</h2>
+    </div>
+    <ul class="home-projects-list">
+      {{ range .Site.Projects }}
+      <li class="home-project-item">
+        <a class="home-project-link" href="{{ .URL }}"{{ if .External }} target="_blank" rel="noopener noreferrer"{{ end }}>
+          <div class="home-project-top">
+            <span class="home-project-name">{{ .Name }}</span>
+            {{ if .Tag }}<span class="home-project-tag">{{ .Tag }}</span>{{ end }}
+            <span class="home-project-arrow" aria-hidden="true">{{ if .External }}↗{{ else }}→{{ end }}</span>
+          </div>
+          {{ if .Description }}<p class="home-project-desc">{{ .Description }}</p>{{ end }}
+        </a>
+      </li>
+      {{ end }}
+    </ul>
+  </section>
+  {{ end }}
+
   <section class="post-list">
     {{ range $v := .Groups }}
     <article class="entry{{ if $v.IsPinned }} entry-pinned{{ end }}">
